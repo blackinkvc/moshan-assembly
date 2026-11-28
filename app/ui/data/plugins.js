@@ -3,7 +3,7 @@ export default {
  "schema": "moshan.store/1",
  "name": "墨山插件仓库",
  "note": "由 tools/pluginctl.py index 生成，别手改",
- "updated_at": "2026-11-28T18:14:39+08:00",
+ "updated_at": "2026-11-28T22:24:45+08:00",
  "categories": [
   {
    "id": "workbench",
@@ -55,11 +55,11 @@ export default {
     "胶水"
    ],
    "shots": [],
-   "pack": "https://blackinkvc.github.io/moshan-assembly/plugins/_packs/refine-0.3.0.moshanplug",
-   "sha256": "1463927742c25444ddb81f6ec6f8e489430282509ae7e620d8eeeab6e1988550",
-   "size": 5273,
+   "pack": "plugins/_packs/refine-0.3.0.moshanplug",
+   "sha256": "30338a4f5e695f3a467877ade8c7a3107e1d083a5fc223591e08b84485a10f1a",
+   "size": 5567,
    "source": "https://github.com/blackinkvc/moshan-assembly/tree/main/plugins/workbench/refine",
-   "updated_at": "2026-11-28T18:14:39+08:00"
+   "updated_at": "2026-11-28T22:24:45+08:00"
   }
  ]
 };

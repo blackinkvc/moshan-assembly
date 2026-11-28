@@ -58,7 +58,10 @@ ID_RE = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
 REQUIRED = ("schema", "id", "name", "version", "summary", "category", "entry", "port")
 SKIP_DIRS = {"__pycache__", ".git", ".svn", "node_modules", ".dev", ".history"}
 
-PAGES = "https://blackinkvc.github.io/moshan-assembly"
+# 包地址不再指向任何线上站点（Pages 已下线）。写仓库内相对路径：
+# 装配台装包时把本地文件临时端到 127.0.0.1 交给中台 —— 中台只收 http(s)，
+# 但包本来就在本机，不需要绕网络，也不存在「线上那份和本地不一致」。
+PACK_DIR = "plugins/_packs"
 REPO_URL = "https://github.com/blackinkvc/moshan-assembly"
 
 # 数据根：中台的东西都在这儿。装配台只是读，不写。
@@ -395,7 +398,7 @@ def cmd_index(args) -> int:
             "data_default": m.get("data_default") or "",
             "tags": (m.get("store") or {}).get("tags") or [],
             "shots": [rel(p["dir"] / s) for s in ((m.get("store") or {}).get("shots") or [])],
-            "pack": "%s/plugins/_packs/%s" % (PAGES, pk_info["file"].name),
+            "pack": "%s/%s" % (PACK_DIR, pk_info["file"].name),
             "sha256": pk_info["sha256"],
             "size": pk_info["size"],
             "source": "%s/tree/main/%s" % (REPO_URL, p["path"]),
@@ -421,20 +424,8 @@ def cmd_index(args) -> int:
                 "window.MOSHAN_STORE = " + json.dumps(catalog, ensure_ascii=False, indent=1) + ";\n")
     (PLUGINS / "store.js").write_text(store_js, encoding="utf-8")
 
-    # Pages 服务的是 pub 分支（publish/ 那个 worktree），不是 main。索引和包得同时
-    # 落到那边，否则中台点开「仓库」看到的是 404 —— 而 main 上明明有。
-    pub = ROOT / "publish"
-    if pub.is_dir():
-        d = pub / "plugins"
-        (d / "_packs").mkdir(parents=True, exist_ok=True)
-        (d / "store.js").write_text(store_js, encoding="utf-8")
-        (d / "catalog.json").write_text(
-            json.dumps(catalog, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-        for e in entries:
-            src = PACKS / e["pack"].rsplit("/", 1)[-1]
-            if src.exists():
-                shutil.copy2(src, d / "_packs" / src.name)
-
+    # pub 分支（publish/ 那个 worktree）已冻结成归档：线上站点下线后不再同步。
+    # 里面那份 index.html 与 arch/app.html 逐字节相同，内容上没有第二份。
 
     if UI_DATA.is_dir():
         (UI_DATA / "plugins.js").write_text(

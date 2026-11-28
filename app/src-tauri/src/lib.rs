@@ -331,8 +331,46 @@ fn plugin_stop(id: String) -> Result<serde_json::Value, String> {
     Ok(json!({ "ok": true, "message": out }))
 }
 
+/// 把仓库里的包临时端到 127.0.0.1，只服务一次就关。
+///
+/// 中台的装包接口只收 http(s)，而包本来就在本机 —— 线上托管下线之后，
+/// 与其去网上拉一份可能过期的，不如自己端一下。装完即关，不留端口。
+fn serve_pack_once(file: &PathBuf) -> Result<String, String> {
+    use std::io::{Read, Write};
+    use std::net::{Shutdown, TcpListener};
+
+    let bytes = fs::read(file).map_err(|e| format!("读不到包 {}：{e}", file.display()))?;
+    let name = file
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("pack.moshanplug")
+        .to_string();
+    let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| format!("开不了本地端口：{e}"))?;
+    let port = listener.local_addr().map_err(|e| e.to_string())?.port();
+
+    std::thread::spawn(move || {
+        if let Ok((mut s, _)) = listener.accept() {
+            let mut head = [0u8; 2048];
+            let _ = s.read(&mut head);
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n\
+                 Content-Length: {}\r\nConnection: close\r\n\r\n",
+                bytes.len()
+            );
+            let _ = s.write_all(resp.as_bytes());
+            let _ = s.write_all(&bytes);
+            let _ = s.flush();
+            // 让对面先读完再关：立刻 shutdown 会把大包的尾部截断（RST）。
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            let _ = s.shutdown(Shutdown::Both);
+        }
+    });
+    Ok(format!("http://127.0.0.1:{port}/{name}"))
+}
+
 /// 装进中台：把仓库里那一条的包地址交给中台的 /api/pack/install-url。
 /// 不自己解包 —— 装包只有一份实现（pluginpack），抄一份就等着两边不一致。
+/// 包地址现在是仓库内相对路径（线上站点已下线），由 serve_pack_once 临时端出去。
 #[tauri::command]
 fn plugin_install(id: String) -> Result<serde_json::Value, String> {
     let repo = repo_root();
@@ -345,10 +383,15 @@ fn plugin_install(id: String) -> Result<serde_json::Value, String> {
         .iter()
         .find(|p| p.get("id").and_then(|x| x.as_str()) == Some(id.as_str()))
         .ok_or_else(|| format!("仓库里没有 {id}"))?;
-    let url = p.get("pack").and_then(|x| x.as_str()).unwrap_or("");
-    if url.is_empty() {
+    let pack = p.get("pack").and_then(|x| x.as_str()).unwrap_or("");
+    if pack.is_empty() {
         return Err(format!("{id} 没有包地址，先跑 pluginctl pack"));
     }
+    let url = if pack.starts_with("http://") || pack.starts_with("https://") {
+        pack.to_string()
+    } else {
+        serve_pack_once(&repo.join(pack))?
+    };
     let tok = moshan_token()
         .ok_or("找不到墨山的 token（Application Support/Moshan/config.json）")?;
     let body = json!({ "url": url }).to_string();
