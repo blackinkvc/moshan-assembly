@@ -23,6 +23,16 @@ export const ORIGIN = {
 export const KIND = { container: "容器", process: "进程", builtin: "内置", existing: "已有" };
 const ORDER = { direct: 0, refined: 1, self: 2, existing: 3 };
 
+/* 四类分开排队：混在一列里，人只会看见最上面那几条 —— 上一次就是
+   「炼化的、整机的怎么没了」，其实都在，只是被排到看不见的地方去了。
+   分组标题带条数，空的那一类也留一行，让人知道是「没有」而不是「没显示」。 */
+const GROUPS = [
+  { o: "direct", t: "整机", hint: "别人的项目原样跑，没拆过" },
+  { o: "refined", t: "炼化", hint: "拆过、换过模块的（详情看模块制作）" },
+  { o: "self", t: "自建", hint: "自己写的" },
+  { o: "existing", t: "登记", hint: "只在册，不归这里管" },
+];
+
 export const originBadge = (o) => {
   const [t, k] = ORIGIN[o] || ["未知", "plain"];
   return badge(t, k);
@@ -68,12 +78,38 @@ export function createNavList(o = {}) {
     },
   });
 
+  /* macOS 的滚动条是浮层，不滚就不显形 —— 光靠它就等于没有提示。
+     这里在底边压一颗「还有 N 条」：滚到底自动消失，点一下往下翻一屏。 */
+  const moreEl = h("button.tbx-more", { type: "button", hidden: true, onclick: () => listEl.scrollBy({ top: listEl.clientHeight - 60, behavior: "smooth" }) });
+
   const el = h(
     "aside.tbx-col.tbx-side",
     null,
     h("div.tbx-side-hd", null, h("div.seg", null, segA, segB), h("label.tbx-search", null, icon("search", { size: 14 }), qEl)),
-    listEl
+    listEl,
+    moreEl
   );
+
+  /** 折线以下还剩几条（含只露半条的）。 */
+  function syncMore() {
+    // 到底了就别再喊「还有」—— 滚动位置比逐条量更准，先看它
+    if (listEl.scrollTop + listEl.clientHeight >= listEl.scrollHeight - 8) {
+      moreEl.hidden = true;
+      return;
+    }
+    const box = listEl.getBoundingClientRect();
+    const left = [...listEl.querySelectorAll(".tbx-item")].filter((n) => n.getBoundingClientRect().bottom > box.bottom - 2).length;
+    moreEl.hidden = left === 0;
+    if (left) moreEl.textContent = `还有 ${left} 条 ↓`;
+  }
+  let raf = 0;
+  listEl.addEventListener("scroll", () => {
+    if (raf) return;
+    raf = requestAnimationFrame(() => {
+      raf = 0;
+      syncMore();
+    });
+  });
 
   const listOf = () => {
     if (!data) return [];
@@ -81,8 +117,8 @@ export function createNavList(o = {}) {
     if (tab === "plugins") {
       arr = [...(data.plugins || [])].sort(
         (a, b) =>
-          (b.live ? 1 : 0) - (a.live ? 1 : 0) ||
           (ORDER[a.origin] ?? 9) - (ORDER[b.origin] ?? 9) ||
+          (b.live ? 1 : 0) - (a.live ? 1 : 0) ||
           String(a.name).localeCompare(String(b.name), "zh")
       );
     } else {
@@ -125,45 +161,67 @@ export function createNavList(o = {}) {
       return;
     }
     if (!sel || !arr.some((x) => x.id === sel)) sel = KEEP.sel = arr[0].id;
-    listEl.replaceChildren(
-      ...arr.map((x) =>
+
+    const row = (x) =>
+      h(
+        "button.tbx-item",
+        {
+          type: "button",
+          "aria-selected": String(sel === x.id),
+          onclick: () => select(x.id),
+        },
         h(
-          "button.tbx-item",
-          {
-            type: "button",
-            "aria-selected": String(sel === x.id),
-            onclick: () => select(x.id),
-          },
-          h(
-            "div.tbx-it-hd",
-            null,
-            h("b.ellipsis", { title: x.name }, x.name),
-            tab === "plugins" ? originBadge(x.origin) : badge(KIND[x.kind] || "目录", "plain")
-          ),
-          h(
-            "div.tbx-it-sum.ellipsis",
-            { title: x.summary || x.notes || "" },
-            x.summary || x.notes || (x.about && x.about.tagline) || "—"
-          ),
-          h(
-            "div.tbx-it-ft",
-            null,
-            tab === "plugins"
-              ? [
-                  dot(x.live ? "moss" : "", !!x.live),
-                  h("span", null, x.live ? "运行中" : "未运行"),
-                  x.port ? h("span.mono", null, ":" + x.port) : null,
-                  x.version ? h("span.mono", null, "v" + x.version) : null,
-                ]
-              : [
-                  h("span", null, (data.origins.find((o2) => o2.id === x.origin) || {}).label || x.origin || "—"),
-                  x.license ? h("span.mono", null, x.license) : null,
-                  h("span", null, twin(x.id) ? "已在本机" : "未装"),
-                ]
-          )
+          "div.tbx-it-hd",
+          null,
+          h("b.ellipsis", { title: x.name }, x.name),
+          tab === "plugins" ? originBadge(x.origin) : badge(KIND[x.kind] || "目录", "plain")
+        ),
+        h(
+          "div.tbx-it-sum.ellipsis",
+          { title: x.summary || x.notes || "" },
+          x.summary || x.notes || (x.about && x.about.tagline) || "—"
+        ),
+        h(
+          "div.tbx-it-ft",
+          null,
+          tab === "plugins"
+            ? [
+                dot(x.live ? "moss" : "", !!x.live),
+                h("span", null, x.live ? "运行中" : "未运行"),
+                x.port ? h("span.mono", null, ":" + x.port) : null,
+                x.version ? h("span.mono", null, "v" + x.version) : null,
+              ]
+            : [
+                h("span", null, (data.origins.find((o2) => o2.id === x.origin) || {}).label || x.origin || "—"),
+                x.license ? h("span.mono", null, x.license) : null,
+                h("span", null, twin(x.id) ? "已在本机" : "未装"),
+              ]
         )
-      )
-    );
+      );
+
+    const nodes = [];
+    if (tab === "plugins") {
+      for (const g of GROUPS) {
+        const sub = arr.filter((x) => (x.origin || "self") === g.o);
+        // 搜的时候空组不占地方；不搜的时候留着 —— 让人一眼看出这一档是「没有」
+        if (!sub.length && q) continue;
+        const live = sub.filter((x) => x.live).length;
+        nodes.push(
+          h(
+            "div.tbx-grp",
+            { title: g.hint },
+            h("span", null, g.t),
+            h("b", null, String(sub.length)),
+            sub.length ? live ? h("em", null, live + " 在跑") : null : h("em", null, "暂时没有")
+          )
+        );
+        if (sub.length) nodes.push(...sub.map(row));
+      }
+    } else {
+      nodes.push(...arr.map(row));
+    }
+    listEl.replaceChildren(...nodes);
+    requestAnimationFrame(syncMore);
     notifyPick();
   }
 

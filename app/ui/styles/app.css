@@ -2893,21 +2893,68 @@ html[data-theme="dark"] .mchip {
 /* 这条线很重要：它把「导航」和「本机装着的东西」分成两块 ——
    不然列表紧贴在「工作台」那一项下面，看着像是那一项展开的内容。 */
 .nav-slot {
+  position: relative;
   flex: 1 1 auto; min-height: 0; display: flex;
   margin-top: 8px; padding-top: 8px; padding-bottom: 6px;
   border-top: 1px solid var(--line);
 }
 
+/* 列表比这一屏长得多（24 条 vs 十来条的窗口高）。macOS 的滚动条默认是浮层、
+   不滚就不显形 —— 看上去就像「后面的条目没了」。这里把滚动条钉成常显：
+   一眼看到右侧那道细杆，就知道下面还有。 */
+.nav-slot .tbx-list { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+.nav-slot .tbx-list::-webkit-scrollbar { width: 9px; }
+.nav-slot .tbx-list::-webkit-scrollbar-track { background: transparent; }
+.nav-slot .tbx-list::-webkit-scrollbar-thumb {
+  border-radius: var(--r-pill);
+  background: var(--line-strong);
+  border: 3px solid var(--surface-2);
+}
+.nav-slot .tbx-list::-webkit-scrollbar-thumb:hover { background: var(--ink-4); }
+
+
+/* 分组标题：整机 / 炼化 / 自建 / 登记。粘在顶边，滚到哪儿都知道自己在看哪一类。 */
+.tbx-grp {
+  position: sticky; top: 0; z-index: 1;
+  display: flex; align-items: baseline; gap: 5px;
+  margin: 2px -1px 1px; padding: 5px 3px 4px;
+  background: var(--surface-2);
+  font-size: 10.5px; letter-spacing: var(--ls-wide); color: var(--ink-3);
+}
+.tbx-grp b {
+  font-family: var(--font-mono); font-size: 10px; font-weight: var(--fw-medium);
+  color: var(--ink-4); font-variant-numeric: tabular-nums;
+}
+.tbx-grp em { margin-left: auto; font-style: normal; font-size: 10px; color: var(--ink-4); }
+.tbx-grp-none { padding: 1px 3px 6px; font-size: 10.5px; color: var(--ink-4); }
+
+/* 底边那颗「还有 N 条」：比滚动条可靠 —— 不管系统用不用浮层滚动条，它都在 */
+/* 占自己的一行，不压在条目上 —— 浮在上面会盖住最后一条的说明 */
+.tbx-more {
+  flex: none;
+  display: flex; align-items: center; justify-content: center;
+  margin: 4px 0 0; height: 22px;
+  border: 1px solid var(--line); border-radius: var(--r-pill);
+  background: var(--surface); color: var(--ink-3); cursor: pointer;
+  font-size: 10.5px; white-space: nowrap;
+}
+.tbx-more[hidden] { display: none; }
+.tbx-more:hover { color: var(--ink); border-color: var(--ink-4); }
+/* 页面里（侧栏收起时）底色是卡片的白，标题得跟着换 */
+.tbx-inline-slot .tbx-grp { background: var(--surface); }
+
 /* 进了侧栏就卸掉卡片的外壳：它就是侧栏的一部分，不该再有一圈边框 */
 .nav-slot .tbx-side {
+  position: relative;
   flex: 1 1 auto;
   border: 0;
   border-radius: 0;
   background: transparent;
 }
+.tbx-side { position: relative; }
 .nav-slot .tbx-side-hd { padding: 0 0 7px; border-bottom: 0; }
 .nav-slot .tbx-list { padding: 0; gap: 3px; }
-.nav-slot .tbx-item { padding: 6px 8px; border-color: transparent; background: transparent; }
+.nav-slot .tbx-item { padding: 5px 8px; gap: 1px; border-color: transparent; background: transparent; }
 .nav-slot .tbx-item:hover { border-color: var(--line); background: var(--surface); }
 .nav-slot .tbx-item[aria-selected="true"] {
   border-color: var(--brass-line);
@@ -2915,6 +2962,7 @@ html[data-theme="dark"] .mchip {
   box-shadow: inset 2px 0 0 var(--brass);
 }
 .nav-slot .tbx-it-hd .badge { height: 16px; font-size: 9.5px; padding: 0 4px; }
+.nav-slot .tbx-it-sum { font-size: 10.5px; }
 
 .tbx-col {
   min-height: 0;
