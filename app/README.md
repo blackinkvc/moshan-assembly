@@ -98,7 +98,27 @@ cp "/Volumes/AI仓库/moshan-plugin/build/pages/canvas.html" app/ui/vendor/canva
 
 ```bash
 MOSHAN_ROUTE=maker cargo run     # 打开就停在「模块制作」
+MOSHAN_ROUTE=plugins cargo run   # 停在「插件」
 ```
+
+## 插件
+
+侧栏「资源 › 插件」是**插件仓库**那一页，源在仓库根的 `plugins/` 下（规则见
+[`../docs/PLUGIN-WORKFLOW.md`](../docs/PLUGIN-WORKFLOW.md)）。
+
+这一页不重写启动逻辑，每个动作都只调 `tools/pluginctl.py`：
+
+| 动作 | 命令 | 干什么 |
+|---|---|---|
+| 运行测试 | `plugin_run(id)` | `pluginctl start`：临时端口起一份，数据写在插件自己的 `.dev/` 下，**不碰中台那份**；等 `/api/ping` 通了才返回地址 |
+| 停止 | `plugin_stop(id)` | `pluginctl stop`：按进程组发 SIGTERM，等端口真的放掉，不行再 KILL |
+| 装进中台 | `plugin_install(id)` | 取索引里那条的包地址，交给中台 `POST /api/pack/install-url`；装包实现只有 `pluginpack` 一份 |
+| 重生成索引 | `plugin_index()` | `pluginctl index`：`catalog.json` / `store.js` / `ui/data/plugins.js` 三份一起换，缺的包顺手补 |
+| 新建插件 | `plugin_new(id, name, category)` | `pluginctl new`：从 `plugins/_template` 复制，端口挑一个空的 |
+
+列表来自 `ui/data/plugins.js`（由 `index` 生成）。跑着的条目会带一个 `dev` 段：Rust 侧
+还会真去连一下那个端口，pid 文件残留时不会显示一个假的绿点。浏览器预览下这一页只显示
+索引、按钮全灰，不做假动作。
 
 ## 数据从哪来
 

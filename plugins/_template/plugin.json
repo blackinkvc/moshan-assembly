@@ -1,0 +1,23 @@
+{
+ "schema": "moshan.plugin/1",
+ "id": "template",
+ "name": "插件模板",
+ "version": "0.1.0",
+ "summary": "复制这个目录改名，就是新插件的起点",
+ "note": "复制这个目录改名，就是新插件的起点",
+ "category": "sys",
+ "glyph": "ext",
+ "group": "plugin",
+ "kind": "service",
+ "entry": "run.py",
+ "app": ["app.py"],
+ "port": 8899,
+ "dev": { "port": 8899 },
+ "url": "http://127.0.0.1:8899/",
+ "ping": "/api/ping",
+ "data_env": "MOSHAN_TEMPLATE_DIR",
+ "data_default": "~/Documents/Moshan/09-个人工作台/插件模板",
+ "open": "embed",
+ "requires": { "python": ">=3.9", "third_party": [] },
+ "store": { "tags": ["模板"] }
+}

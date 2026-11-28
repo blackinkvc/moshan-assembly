@@ -50,10 +50,12 @@ open arch/app.html
 | 路径 | 是什么 |
 |---|---|
 | `app/` | 桌面版：Tauri 2 壳 + 原生 ES module 前端 + 设计规范。见 [`app/README.md`](app/README.md) |
+| `plugins/` | **插件仓库**：一个目录一个插件，中台从这儿装、装配台从这儿跑。规则见 [`docs/PLUGIN-WORKFLOW.md`](docs/PLUGIN-WORKFLOW.md) |
+| `tools/pluginctl.py` | 插件工具：list / check / run / start / stop / pack / index / inventory。两边都只调这一份 |
 | `arch/` | 网页版：模板 + 生成脚本 + 160 格能力库 + 18 场景定义。做法笔记见 [`arch/README.md`](arch/README.md) |
-| 分支 `pub` | 发布分支，只有 `index.html` + `.nojekyll`。检出在 `publish/`（一个 worktree），主干上看不到它 |
+| 分支 `pub` | 发布分支，只有 `index.html` + `plugins/`（仓库索引与包）+ `.nojekyll`。检出在 `publish/`（一个 worktree），主干上看不到它 |
 | `ARCHITECTURE.md` | 整体设计：数据模型、判定规则、为什么这么切 |
-| `MOSHAN-PLUGIN-SPEC.md` | 模块与插件的规格约定 |
+| `MOSHAN-PLUGIN-SPEC.md` | 装配方案与模块的规格（**不是**插件包格式，那个在 `docs/PLUGIN-WORKFLOW.md`） |
 | `XHUB-VS-MOSHAN.md` / `arch/MATCH.md` | 与既有产品/方案的对照与取舍 |
 | `canvas.*` / `market.*` | 能力地图与模块市场两个独立的单页工具 |
 | `schema/` `registry/` `catalog/` | 数据结构、登记表、条目数据 |

@@ -240,6 +240,156 @@ fn maker_push(name: String, url: String) -> Result<serde_json::Value, String> {
     Ok(serde_json::from_str(&txt).unwrap_or(json!({ "ok": false, "error": txt })))
 }
 
+/* ══ 插件仓库 ══════════════════════════════════════════════
+
+   插件的源就在这个仓库的 plugins/ 下（规则见 docs/PLUGIN-WORKFLOW.md）。
+   这一页不重写启动逻辑：它调 `tools/pluginctl.py`，命令行、中台装完之后跑的
+   也是同一个 run.py —— 所以「装配台能跑、中台跑不了」这件事不会发生。
+
+   壳只做三件事：读索引、起 / 停、把包推给中台装。 */
+
+/// 端口上有没有人在听。pid 文件可能是上次崩溃留下的，只有真连得上才算活着。
+fn port_alive(port: i64) -> bool {
+    use std::net::{SocketAddr, TcpStream};
+    if port <= 0 || port > 65535 {
+        return false;
+    }
+    let addr = SocketAddr::from(([127, 0, 0, 1], port as u16));
+    TcpStream::connect_timeout(&addr, std::time::Duration::from_millis(300)).is_ok()
+}
+
+fn pluginctl(repo: &PathBuf, args: &[&str]) -> (bool, String, String) {
+    match Command::new("python3")
+        .arg("tools/pluginctl.py")
+        .args(args)
+        .current_dir(repo)
+        .env("PYTHONUNBUFFERED", "1")
+        .output()
+    {
+        Ok(o) => (
+            o.status.success(),
+            String::from_utf8_lossy(&o.stdout).trim().to_string(),
+            String::from_utf8_lossy(&o.stderr).trim().to_string(),
+        ),
+        Err(e) => (false, String::new(), format!("跑不起来 python3：{e}")),
+    }
+}
+
+#[tauri::command]
+fn plugin_list() -> Result<serde_json::Value, String> {
+    let repo = repo_root();
+    let p = repo.join("plugins/catalog.json");
+    let raw = fs::read_to_string(&p).map_err(|e| {
+        format!("读不到 {}：{e}（先跑 python3 tools/pluginctl.py index）", p.display())
+    })?;
+    let mut v: serde_json::Value =
+        serde_json::from_str(&raw).map_err(|e| format!("索引不是合法 JSON：{e}"))?;
+
+    let dev = repo.join("plugins/.dev");
+    let Some(obj) = v.as_object_mut() else { return Ok(v) };
+    obj.insert("repo".into(), json!(repo.to_string_lossy()));
+    if let Some(list) = obj.get_mut("plugins").and_then(|x| x.as_array_mut()) {
+        for it in list.iter_mut() {
+            let id = it.get("id").and_then(|x| x.as_str()).unwrap_or("").to_string();
+            let f = dev.join(format!("{id}.json"));
+            let Ok(s) = fs::read_to_string(&f) else { continue };
+            let Ok(info) = serde_json::from_str::<serde_json::Value>(&s) else { continue };
+            // 进程死了但 pid 文件还在：报「没在跑」，别让按钮显示一个假的绿点
+            let port = info.get("port").and_then(|x| x.as_i64()).unwrap_or(0);
+            if port_alive(port) {
+                it["dev"] = info;
+            }
+        }
+    }
+    Ok(v)
+}
+
+/// 起一个插件（临时端口，数据在插件自己的 .dev 下）。
+/// 走 pluginctl 的 start：它负责等 /api/ping、写 pid 文件、失败时把日志尾巴带回来。
+#[tauri::command]
+fn plugin_run(id: String) -> Result<serde_json::Value, String> {
+    let repo = repo_root();
+    let (ok, out, err) = pluginctl(&repo, &["start", &id]);
+    if !ok {
+        return Err(if err.is_empty() { out } else { err });
+    }
+    let line = out
+        .lines()
+        .rev()
+        .find(|l| l.trim_start().starts_with('{'))
+        .unwrap_or("{}");
+    serde_json::from_str(line).map_err(|e| format!("看不懂 pluginctl 的输出：{e}\n{out}"))
+}
+
+#[tauri::command]
+fn plugin_stop(id: String) -> Result<serde_json::Value, String> {
+    let repo = repo_root();
+    let (ok, out, err) = pluginctl(&repo, &["stop", &id]);
+    if !ok {
+        return Err(if err.is_empty() { out } else { err });
+    }
+    Ok(json!({ "ok": true, "message": out }))
+}
+
+/// 装进中台：把仓库里那一条的包地址交给中台的 /api/pack/install-url。
+/// 不自己解包 —— 装包只有一份实现（pluginpack），抄一份就等着两边不一致。
+#[tauri::command]
+fn plugin_install(id: String) -> Result<serde_json::Value, String> {
+    let repo = repo_root();
+    let raw = fs::read_to_string(repo.join("plugins/catalog.json"))
+        .map_err(|e| format!("读不到索引：{e}"))?;
+    let v: serde_json::Value = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+    let empty = Vec::new();
+    let list = v.get("plugins").and_then(|x| x.as_array()).unwrap_or(&empty);
+    let p = list
+        .iter()
+        .find(|p| p.get("id").and_then(|x| x.as_str()) == Some(id.as_str()))
+        .ok_or_else(|| format!("仓库里没有 {id}"))?;
+    let url = p.get("pack").and_then(|x| x.as_str()).unwrap_or("");
+    if url.is_empty() {
+        return Err(format!("{id} 没有包地址，先跑 pluginctl pack"));
+    }
+    let tok = moshan_token()
+        .ok_or("找不到墨山的 token（Application Support/Moshan/config.json）")?;
+    let body = json!({ "url": url }).to_string();
+    let hdr = format!("x-token: {tok}");
+    let out = Command::new("curl")
+        .args([
+            "-s", "-m", "30", "-X", "POST",
+            "-H", &hdr,
+            "-H", "content-type: application/json",
+            "-d", &body,
+            "http://127.0.0.1:8325/api/pack/install-url",
+        ])
+        .output()
+        .map_err(|e| format!("调不动 curl：{e}"))?;
+    let txt = String::from_utf8_lossy(&out.stdout).to_string();
+    Ok(serde_json::from_str(&txt).unwrap_or(json!({ "ok": false, "error": txt })))
+}
+
+/// 重生成索引：改了 plugin.json / 打了新包之后点一下。
+/// 不自动跑 —— 索引变了会让「仓库」那一页和线上不一致，什么时候推由人决定。
+#[tauri::command]
+fn plugin_index() -> Result<serde_json::Value, String> {
+    let repo = repo_root();
+    let (ok, out, err) = pluginctl(&repo, &["index"]);
+    if !ok {
+        return Err(if err.is_empty() { out } else { err });
+    }
+    Ok(json!({ "ok": true, "message": out }))
+}
+
+/// 新建插件：从 _template 复制，端口自动挑一个空的。
+#[tauri::command]
+fn plugin_new(id: String, name: String, category: String) -> Result<serde_json::Value, String> {
+    let repo = repo_root();
+    let (ok, out, err) = pluginctl(&repo, &["new", &id, "--name", &name, "--category", &category]);
+    if !ok {
+        return Err(if err.is_empty() { out } else { err });
+    }
+    Ok(json!({ "ok": true, "message": out }))
+}
+
 /* ══ 推送 / 回灌 ══════════════════════════════════════════════
 
    这两个动作的对象是**仓库本身**（装配台这份源码），不是本机装着的模块 ——
@@ -591,6 +741,12 @@ pub fn run() {
             save_file,
             maker_html,
             maker_push,
+            plugin_list,
+            plugin_run,
+            plugin_stop,
+            plugin_install,
+            plugin_index,
+            plugin_new,
             repo_state,
             repo_sync
         ])

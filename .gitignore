@@ -30,3 +30,7 @@ docs/
 # Tauri 编译产物与生成物（几百 MB，可随时重建）
 app/src-tauri/target/
 app/src-tauri/gen/
+
+# 插件测试的沙箱（日志、pid、临时数据）
+plugins/.dev/
+plugins/*/*/.dev/

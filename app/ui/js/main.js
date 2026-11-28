@@ -27,6 +27,7 @@ import { viewTrial } from "./views/trial.js";
 import { viewPack } from "./views/pack.js";
 import { viewWip } from "./views/wip.js";
 import { viewMaker } from "./views/maker.js";
+import { viewPlugins } from "./views/plugins.js";
 
 // 侧栏分三组，按「这是什么」而不是按功能多寡排：
 //   工作台      —— 总览，不属于任何一条流程；
@@ -37,6 +38,7 @@ const NAV = [
   { id: "home", nm: "工作台", ico: "shell" },
   { grp: "装配", id: "scenes", nm: "场景", ico: "layers" },
   { grp: "装配", id: "drafts", nm: "草稿箱", ico: "clock" },
+  { grp: "资源", id: "plugins", nm: "插件", ico: "plug" },
   { grp: "资源", id: "maker", nm: "模块制作", ico: "box" },
 ];
 
@@ -55,6 +57,7 @@ const CRUMB = {
   trial: "试用",
   pack: "打包",
   maker: "模块制作",
+  plugins: "插件",
 };
 
 let viewEl, crumbEl, navEl, themeBtn;
@@ -183,7 +186,7 @@ function renderNav() {
 /* 侧栏是「工作台 / 装配 / 资源」三组，面包屑得跟它说同一件事：
    顶层页面（工作台、场景、模块制作、草稿箱）只写自己，不再挂一个「工作台 ›」；
    只有从场景展开的那条八步流水线，才写成「装配 › 当前步」。 */
-const TOP_LEVEL = new Set(["home", "scenes", "maker", "drafts"]);
+const TOP_LEVEL = new Set(["home", "scenes", "maker", "drafts", "plugins"]);
 
 function renderCrumb() {
   const { name, param } = parse();
@@ -216,6 +219,7 @@ function commands() {
   const list = [
     { grp: "页面", nm: "工作台", ico: "shell", run: () => go("home") },
     { grp: "页面", nm: "场景", ico: "layers", run: () => go("scenes") },
+    { grp: "页面", nm: "插件", ico: "plug", run: () => go("plugins") },
     { grp: "页面", nm: "模块制作", ico: "box", run: () => go("maker") },
     { grp: "页面", nm: "草稿箱", ico: "clock", run: () => go("drafts") },
     { grp: "动作", nm: "切换深浅色", ico: "theme", run: cycleTheme },
@@ -468,6 +472,7 @@ async function boot() {
   register("pack", viewPack);
   register("drafts", viewDrafts);
   register("maker", viewMaker);
+  register("plugins", viewPlugins);
   start(viewEl, viewWip);
 
   // 侧栏折叠要重画外壳的 grid 标记

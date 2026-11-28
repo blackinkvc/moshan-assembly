@@ -185,6 +185,55 @@ export async function repoSync(push = true, message = "") {
   }
 }
 
+/* ── 插件仓库 ───────────────────────────────────────────────
+   读索引、起停、装进中台。全是桌面版才有：它们要动本机进程和文件，
+   浏览器预览里只能看那份静态索引（views/plugins.js 会退回 data/plugins.js）。 */
+
+/** 仓库里的插件 + 哪些正在跑（跑着的会带一个 dev 段）。 */
+export async function pluginList() {
+  if (!isTauri) throw new Error("浏览器预览里读不到本机（用桌面版）");
+  return invoke("plugin_list");
+}
+
+/** 起一个插件：临时端口、数据在它自己的 .dev 下，不碰中台那份。 */
+export async function pluginRun(id) {
+  if (!isTauri) throw new Error("浏览器预览里起不了，用桌面版");
+  return invoke("plugin_run", { id });
+}
+
+export async function pluginStop(id) {
+  if (!isTauri) throw new Error("浏览器预览里停不了，用桌面版");
+  return invoke("plugin_stop", { id });
+}
+
+/** 装进中台：把包地址交给中台的 /api/pack/install-url，装包逻辑只有那一份。 */
+export async function pluginInstall(id) {
+  if (!isTauri) return { ok: false, error: "浏览器预览里装不了，用桌面版" };
+  try {
+    return await invoke("plugin_install", { id });
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e) };
+  }
+}
+
+export async function pluginIndex() {
+  if (!isTauri) return { ok: false, error: "浏览器预览里生成不了索引，用桌面版" };
+  try {
+    return await invoke("plugin_index");
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e) };
+  }
+}
+
+export async function pluginNew(id, name, category) {
+  if (!isTauri) return { ok: false, error: "浏览器预览里建不了插件，用桌面版" };
+  try {
+    return await invoke("plugin_new", { id, name, category });
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e) };
+  }
+}
+
 /** 用系统默认浏览器开一个地址。
     WebView 不处理 window.open 的外链（会开成空白或什么都不做），所以桌面版走 Rust 的 open_url；
     浏览器预览下退回 window.open，行为一样。 */
