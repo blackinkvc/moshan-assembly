@@ -2890,11 +2890,19 @@ html[data-theme="dark"] .mchip {
 /* 列表挂在侧栏「工具箱」这一项下面（nav-slot）：侧栏这一屏不再整体滚，
    让列表自己滚 —— 上面几组导航钉住，下面那块填满到「怎么用」为止。 */
 .nav--fill { display: flex; flex-direction: column; overflow: hidden; }
+/* 侧栏一变成 flex 列，导航项就跟着树一起被压缩：树的自然高度比剩下的地方高，
+   flex 收缩就把 32px 的行压成 18px（2026-11-29 实测，模块制作/场景/工作台三页），
+   点的那一下整列往上蹿 40px，看着像页面在抖。导航项是不该让位的 ——
+   让位的应该是下面那棵树，它自己会滚。 */
+.nav--fill > .nav-item,
+.nav--fill > .nav-label { flex: 0 0 auto; }
 /* 这条线很重要：它把「导航」和「本机装着的东西」分成两块 ——
    不然列表紧贴在「工作台」那一项下面，看着像是那一项展开的内容。 */
 .nav-slot {
   position: relative;
-  flex: 1 1 auto; min-height: 0; display: flex;
+  /* basis 用 0 而不是 auto：auto 会让树按内容高度参与分配，内容一长就把
+     上面的导航项挤扁（同一条抖动）。basis 0 = 只吃剩下的空间，剩下的给树滚。 */
+  flex: 1 1 0; min-height: 0; display: flex;
   margin-top: 8px; padding-top: 8px; padding-bottom: 6px;
   border-top: 1px solid var(--line);
 }
