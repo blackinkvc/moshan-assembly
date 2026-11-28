@@ -28,6 +28,7 @@ import { viewPack } from "./views/pack.js";
 import { viewWip } from "./views/wip.js";
 import { viewMaker } from "./views/maker.js";
 import { viewPlugins } from "./views/plugins.js";
+import { viewToolbox } from "./views/toolbox.js";
 
 // 侧栏分三组，按「这是什么」而不是按功能多寡排：
 //   工作台      —— 总览，不属于任何一条流程；
@@ -41,6 +42,10 @@ const NAV = [
   { grp: "资源", id: "plugins", nm: "插件", ico: "plug" },
   { grp: "资源", id: "maker", nm: "模块制作", ico: "box" },
 ];
+
+// 排在「最近」之后的一组：工具箱是日常入口 —— 装着的东西拿来就用，
+// 不参与装配流程，也不是「手头有的模块」那种原料。
+const TAIL = [{ grp: "工具箱", id: "toolbox", nm: "工具箱", ico: "tool" }];
 
 const CRUMB = {
   home: "工作台",
@@ -58,6 +63,7 @@ const CRUMB = {
   pack: "打包",
   maker: "模块制作",
   plugins: "插件",
+  toolbox: "工具箱",
 };
 
 let viewEl, crumbEl, navEl, themeBtn;
@@ -146,25 +152,30 @@ function sidebarFooter() {
 function renderNav() {
   const cur = parse().name;
   const nodes = [];
-  let grp = null;
-  for (const it of NAV) {
-    if (it.grp && it.grp !== grp) {
-      grp = it.grp;
-      nodes.push(h("div.nav-label", null, grp));
+
+  const items = (list) => {
+    let grp = null;
+    for (const it of list) {
+      if (it.grp && it.grp !== grp) {
+        grp = it.grp;
+        nodes.push(h("div.nav-label", null, grp));
+      }
+      nodes.push(
+        h(
+          "button.nav-item",
+          {
+            "aria-current": cur === it.id ? "page" : null,
+            onclick: () => go(it.id),
+          },
+          icon(it.ico, { size: 15 }),
+          h("span", null, it.nm),
+          it.id === "drafts" && S.drafts.length ? h("span.cnt", null, String(S.drafts.length)) : null
+        )
+      );
     }
-    nodes.push(
-      h(
-        "button.nav-item",
-        {
-          "aria-current": cur === it.id ? "page" : null,
-          onclick: () => go(it.id),
-        },
-        icon(it.ico, { size: 15 }),
-        h("span", null, it.nm),
-        it.id === "drafts" && S.drafts.length ? h("span.cnt", null, String(S.drafts.length)) : null
-      )
-    );
-  }
+  };
+
+  items(NAV);
 
   // 刚选的场景留在侧栏里：中途去查东西，回来不用重挑
   const rec = S.hub && S.hub.scene ? SCENES.find((s) => s.id === S.hub.scene) : null;
@@ -180,13 +191,15 @@ function renderNav() {
     );
   }
 
+  items(TAIL);
+
   navEl.replaceChildren(...nodes);
 }
 
 /* 侧栏是「工作台 / 装配 / 资源」三组，面包屑得跟它说同一件事：
    顶层页面（工作台、场景、模块制作、草稿箱）只写自己，不再挂一个「工作台 ›」；
    只有从场景展开的那条八步流水线，才写成「装配 › 当前步」。 */
-const TOP_LEVEL = new Set(["home", "scenes", "maker", "drafts", "plugins"]);
+const TOP_LEVEL = new Set(["home", "scenes", "maker", "drafts", "plugins", "toolbox"]);
 
 function renderCrumb() {
   const { name, param } = parse();
@@ -221,6 +234,7 @@ function commands() {
     { grp: "页面", nm: "场景", ico: "layers", run: () => go("scenes") },
     { grp: "页面", nm: "插件", ico: "plug", run: () => go("plugins") },
     { grp: "页面", nm: "模块制作", ico: "box", run: () => go("maker") },
+    { grp: "页面", nm: "工具箱", ico: "tool", run: () => go("toolbox") },
     { grp: "页面", nm: "草稿箱", ico: "clock", run: () => go("drafts") },
     { grp: "动作", nm: "切换深浅色", ico: "theme", run: cycleTheme },
     { grp: "动作", nm: "收起 / 展开侧栏", ico: "sidebar", run: () => set({ sidebar: !S.sidebar }) },
@@ -473,6 +487,7 @@ async function boot() {
   register("drafts", viewDrafts);
   register("maker", viewMaker);
   register("plugins", viewPlugins);
+  register("toolbox", viewToolbox);
   start(viewEl, viewWip);
 
   // 侧栏折叠要重画外壳的 grid 标记

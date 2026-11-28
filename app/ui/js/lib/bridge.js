@@ -101,10 +101,51 @@ export function onMenu(cb) {
   return () => unlisten && unlisten();
 }
 
-/* ── 模块制作 ────────────────────────────────────────────────
+/* ── 本机清单（模块制作 / 工具箱共用）────────────────────────
    这一页的内容是一份自包含 HTML（列表/预览/说明都在里面）。
    为什么整页传过来而不是 iframe src：重扫之后那份是刚生成的，
-   没有落成 WebView 能直接访问的路径（打包后 ui/ 是嵌进二进制的）。 */
+   没有落成 WebView 能直接访问的路径（打包后 ui/ 是嵌进二进制的）。
+
+   两个页面读的是同一份：模块制作要「它从哪个项目来」，工具箱要「它长什么样、
+   现在能不能用」，都是这几块内嵌 JSON。所以只读一次，切页不必重扫本机。 */
+
+let PAGE = null; // { html, stats, note } —— 进程内缓存，点「重扫」才换
+
+/** 页面里某一块内嵌 JSON（registry / catalog / shots / official…）。
+    模板把 `</` 转成 `<\/` 免得提前闭合 <script>；JSON 里那是合法转义，parse 一次就还原。 */
+function readBlock(html, id) {
+  const re = new RegExp('<script id="' + id + '" type="application/json">([\\s\\S]*?)</script>');
+  const m = html.match(re);
+  if (!m) return null;
+  try {
+    return JSON.parse(m[1]);
+  } catch {
+    return null;
+  }
+}
+
+async function pageRaw(refresh = false) {
+  if (PAGE && !refresh) return PAGE;
+  let r;
+  if (isTauri) {
+    try {
+      r = await invoke("maker_html", { refresh });
+    } catch (e) {
+      r = { html: "", note: String((e && e.message) || e) };
+    }
+  } else {
+    try {
+      const res = await fetch("vendor/maker.html", { cache: "no-store" });
+      r = res.ok
+        ? { html: await res.text() }
+        : { html: "", note: `取不到 vendor/maker.html（${res.status}）` };
+    } catch (e) {
+      r = { html: "", note: "浏览器预览下取不到页面：" + e.message };
+    }
+  }
+  if (r && r.html) PAGE = r;
+  return r;
+}
 
 /** 从页面里那把内嵌的 registry 里读出「有多少条、哪几条活着、各自的地址」。
     推送要按 id 找到 url，所以顺手把整张表带出来，不另开一次请求。 */
@@ -130,23 +171,28 @@ function digest(html) {
 }
 
 export async function makerHtml(refresh = false) {
-  if (isTauri) {
-    try {
-      const r = await invoke("maker_html", { refresh });
-      if (r && r.html) Object.assign(r, digest(r.html));
-      return r;
-    } catch (e) {
-      return { html: "", note: String((e && e.message) || e) };
-    }
-  }
-  try {
-    const r = await fetch("vendor/maker.html", { cache: "no-store" });
-    if (!r.ok) return { html: "", note: `取不到 vendor/maker.html（${r.status}）` };
-    const html = await r.text();
-    return Object.assign({ html }, digest(html));
-  } catch (e) {
-    return { html: "", note: "浏览器预览下取不到页面：" + e.message };
-  }
+  const r = await pageRaw(refresh);
+  if (!r.html) return r;
+  return Object.assign({}, r, digest(r.html));
+}
+
+/** 工具箱要的四块：本机模块、软件目录、本机实拍、作者挑的产品图。
+    同一份页面，只是把 JSON 整块解出来（模块制作那边只要摘要，这边要全文）。 */
+export async function toolboxData(refresh = false) {
+  const r = await pageRaw(refresh);
+  if (!r.html) return { note: r.note || "取不到本机清单" };
+  const reg = readBlock(r.html, "registry") || {};
+  const cat = readBlock(r.html, "catalog") || {};
+  return {
+    at: reg.updated_at || "",
+    plugins: reg.plugins || [],
+    entries: cat.entries || [],
+    caps: cat.capabilities || [],
+    origins: cat.origins || [],
+    shots: readBlock(r.html, "shots") || {},
+    official: readBlock(r.html, "official") || {},
+    note: r.note || "",
+  };
 }
 
 /** 挂到中台：把一条现成入口写成中台侧栏的一行（走 /api/apps/add）。
