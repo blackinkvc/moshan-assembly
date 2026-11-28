@@ -826,11 +826,36 @@ mod tests {
     /* 只跑「回灌」这半段：不动本地文件、不推。网络不通时它必须把两条通道的
        原始报错带回来，而不是一句泛泛的失败。手动跑：
        cargo test --lib repo_sync_reports_real_errors -- --ignored --nocapture */
+    /* 只跑「回灌」这半段：不动本地文件、不推。网络不通时它必须把两条通道的
+       原始报错带回来，而不是一句泛泛的失败。手动跑：
+       cargo test --lib repo_sync_reports_real_errors -- --ignored --nocapture */
     #[test]
     #[ignore]
     fn repo_sync_reports_real_errors() {
         let v = repo_sync(false, None).expect("repo_sync 不该 panic");
         println!("{}", serde_json::to_string_pretty(&v).unwrap());
         assert!(v["steps"].is_array() || v["ok"] == true);
+    }
+
+    /* 装包不再走线上，改由壳把本地包临时端到 127.0.0.1 交给中台。
+       这条测的就是「端出去的东西是不是包本身」—— 传错了中台会装上一个坏包。 */
+    #[test]
+    fn pack_served_once_over_localhost() {
+        use std::io::{Read, Write};
+
+        let f = repo_root().join("plugins/_packs/refine-0.3.0.moshanplug");
+        if !f.exists() {
+            return; // 还没打过包，没得测
+        }
+        let url = serve_pack_once(&f).expect("端不出去");
+        let addr = url.trim_start_matches("http://");
+        let host = addr.split('/').next().unwrap_or("");
+        let mut s = std::net::TcpStream::connect(host).expect("连不上本地端口");
+        s.write_all(b"GET / HTTP/1.1\r\nHost: local\r\n\r\n")
+            .expect("发不出请求");
+        let mut got = Vec::new();
+        s.read_to_end(&mut got).expect("读不回响应");
+        let want = fs::read(&f).expect("读不到包");
+        assert!(got.ends_with(&want), "响应体与包内容不一致");
     }
 }
