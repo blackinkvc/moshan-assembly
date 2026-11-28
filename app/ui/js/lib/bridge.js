@@ -101,12 +101,12 @@ export function onMenu(cb) {
   return () => unlisten && unlisten();
 }
 
-/* ── 本机清单（模块制作 / 工具箱共用）────────────────────────
+/* ── 本机清单（模块制作 / 工作台共用）────────────────────────
    这一页的内容是一份自包含 HTML（列表/预览/说明都在里面）。
    为什么整页传过来而不是 iframe src：重扫之后那份是刚生成的，
    没有落成 WebView 能直接访问的路径（打包后 ui/ 是嵌进二进制的）。
 
-   两个页面读的是同一份：模块制作要「它从哪个项目来」，工具箱要「它长什么样、
+   两个页面读的是同一份：模块制作要「它从哪个项目来」，工作台要「它长什么样、
    现在能不能用」，都是这几块内嵌 JSON。所以只读一次，切页不必重扫本机。 */
 
 let PAGE = null; // { html, stats, note } —— 进程内缓存，点「重扫」才换
@@ -176,7 +176,7 @@ export async function makerHtml(refresh = false) {
   return Object.assign({}, r, digest(r.html));
 }
 
-/** 工具箱要的四块：本机模块、软件目录、本机实拍、作者挑的产品图。
+/** 工作台要的四块：本机模块、软件目录、本机实拍、作者挑的产品图。
     同一份页面，只是把 JSON 整块解出来（模块制作那边只要摘要，这边要全文）。 */
 export async function toolboxData(refresh = false) {
   const r = await pageRaw(refresh);

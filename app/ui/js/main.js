@@ -31,24 +31,25 @@ import { viewPlugins } from "./views/plugins.js";
 import { viewToolbox, mountToolboxNav } from "./views/toolbox.js";
 
 // 侧栏分三组，按「这是什么」而不是按功能多寡排：
-//   工作台      —— 总览，不属于任何一条流程；
+//   装配台      —— 总览，不属于任何一条流程；
 //   装配        —— 一条从场景开始的流水线，加上中途存下的草稿；
 //   资源        —— 手头已经有的模块，独立于这一次装配（所以不排在步骤里，
 //                  否则会让人以为必须先走一遍）。
 const NAV = [
-  { id: "home", nm: "工作台", ico: "shell" },
+  { id: "home", nm: "装配台", ico: "shell" },
   { grp: "装配", id: "scenes", nm: "场景", ico: "layers" },
   { grp: "装配", id: "drafts", nm: "草稿箱", ico: "clock" },
   { grp: "资源", id: "plugins", nm: "插件", ico: "plug" },
   { grp: "资源", id: "maker", nm: "模块制作", ico: "box" },
 ];
 
-// 排在「最近」之后的一组：工具箱是日常入口 —— 装着的东西拿来就用，
-// 不参与装配流程，也不是「手头有的模块」那种原料。
-const TAIL = [{ grp: "工具箱", id: "toolbox", nm: "工具箱", ico: "tool" }];
+// 排在「最近」之后的一组：工作台是日常入口 —— 装着的东西拿来就用，
+// 不参与装配流程，也不是「手头有的模块」那种原料。名字跟顶上那个「装配台」是一对：
+// 上面是「把东西装出来」，下面这个是把装出来的东西用起来。
+const TAIL = [{ grp: "工作台", id: "toolbox", nm: "工作台", ico: "tool" }];
 
 const CRUMB = {
-  home: "工作台",
+  home: "装配台",
   scenes: "场景",
   drafts: "草稿箱",
   need: "一句话需求",
@@ -63,7 +64,7 @@ const CRUMB = {
   pack: "打包",
   maker: "模块制作",
   plugins: "插件",
-  toolbox: "工具箱",
+  toolbox: "工作台",
 };
 
 let viewEl, crumbEl, navEl, themeBtn;
@@ -193,7 +194,7 @@ function renderNav() {
 
   items(TAIL);
 
-  /* 工具箱把自己那份列表挂到侧栏「工具箱」这一项下面（蓝框那块空白）：
+  /* 工作台把自己那份列表挂到侧栏「工作台」这一项下面（蓝框那块空白）：
      侧栏里有它的入口，接着就是它的内容，中间那块留给别人的应用。
      槽位自己不画东西，页面那边画完交过来；侧栏每次重画都要重交一次 ——
      replaceChildren 会把上回的节点一起摘掉。 */
@@ -209,8 +210,8 @@ function renderNav() {
   if (slot) mountToolboxNav(slot);
 }
 
-/* 侧栏是「工作台 / 装配 / 资源」三组，面包屑得跟它说同一件事：
-   顶层页面（工作台、场景、模块制作、草稿箱）只写自己，不再挂一个「工作台 ›」；
+/* 侧栏是「装配台 / 装配 / 资源」三组，面包屑得跟它说同一件事：
+   顶层页面（装配台、场景、模块制作、草稿箱）只写自己，不再挂一个「装配台 ›」；
    只有从场景展开的那条八步流水线，才写成「装配 › 当前步」。 */
 const TOP_LEVEL = new Set(["home", "scenes", "maker", "drafts", "plugins", "toolbox"]);
 
@@ -219,7 +220,7 @@ function renderCrumb() {
   const sc = param ? SCENES.find((s) => s.id === param) : null;
   const here = CRUMB[name] || name;
   if (name === "home") {
-    // 品牌旁边再写一次「工作台」就是废话，首页直接留空
+    // 品牌旁边再写一次「装配台」就是废话，首页直接留空
     crumbEl.replaceChildren();
     return;
   }
@@ -243,11 +244,11 @@ function cycleTheme() {
 
 function commands() {
   const list = [
-    { grp: "页面", nm: "工作台", ico: "shell", run: () => go("home") },
+    { grp: "页面", nm: "装配台", ico: "shell", run: () => go("home") },
     { grp: "页面", nm: "场景", ico: "layers", run: () => go("scenes") },
     { grp: "页面", nm: "插件", ico: "plug", run: () => go("plugins") },
     { grp: "页面", nm: "模块制作", ico: "box", run: () => go("maker") },
-    { grp: "页面", nm: "工具箱", ico: "tool", run: () => go("toolbox") },
+    { grp: "页面", nm: "工作台", ico: "tool", run: () => go("toolbox") },
     { grp: "页面", nm: "草稿箱", ico: "clock", run: () => go("drafts") },
     { grp: "动作", nm: "切换深浅色", ico: "theme", run: cycleTheme },
     { grp: "动作", nm: "收起 / 展开侧栏", ico: "sidebar", run: () => set({ sidebar: !S.sidebar }) },
@@ -353,7 +354,7 @@ function openHelp() {
       h("div.sep-h"),
       h("div.t-12.faint.wide", null, "键盘"),
       row(MOD + "K", "搜索场景、跳转、切换外观"),
-      row(MOD + "1", "返回工作台"),
+      row(MOD + "1", "返回装配台"),
       row(MOD + "N", "新建装配"),
       row(MOD + "S", "保存草稿"),
       row(MOD + "⇧ L", "切换深浅色"),

@@ -1,4 +1,4 @@
-// views/home.js —— 工作台首页。
+// views/home.js —— 装配台首页（总览）。
 // 主入口只保留一个（整块可点、视觉最重），其余降为次级卡片，避免三个等重按钮互相竞争。
 
 import { h } from "../lib/dom.js";
@@ -83,7 +83,7 @@ function drafts() {
         icon("clock", { size: 15 }),
         h("div.grow", null,
           h("div.t-13.semi.ellipsis", null, d.name || "未命名装配"),
-          h("div.t-12.faint", null, `${d.step || "工作台"} · ${d.when || "刚刚"}`)
+          h("div.t-12.faint", null, `${d.step || "装配台"} · ${d.when || "刚刚"}`)
         ),
         badge("草稿", "plain"),
         btn("打开", { size: "sm", kind: "ghost" })
@@ -99,7 +99,7 @@ export function viewHome() {
     // 右上角不再放「新建装配」：hero 里那个「开始装配」就是它，
     // 两个同色按钮指向同一页，只会让人先想「它们有什么不一样」。
     pagehd({
-      title: "工作台",
+      title: "装配台",
       lead: "两种入口通向同一套装配流程。中途可存草稿，返回后从原处继续。",
     }),
     hero(),
