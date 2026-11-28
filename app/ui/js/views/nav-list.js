@@ -43,13 +43,14 @@ export const originBadge = (o) => {
 let live = null;
 
 /* 切页会重建视图，列表 DOM 跟着重画 —— 但「刚才看的哪一条」不该跟着丢。
-   记住标签页和选中的那条，页面再建起来时照原样接上（数据本身有 bridge 的缓存，
-   立刻就能画出来）。搜索词不记：回来时看见一份被过滤过的列表更让人犯迷糊。 */
-const KEEP = { tab: "plugins", sel: null };
+   记住标签页、选中的那条、哪几组是收起来的，页面再建起来时照原样接上（数据本身有
+   bridge 的缓存，立刻就能画出来）。搜索词不记：回来时看见一份被过滤过的列表更让人犯迷糊。 */
+const KEEP = { tab: "plugins", sel: null, fold: new Set() };
 
 /**
  * @param {object} o
  * @param {(item:any, tab:"plugins"|"catalog") => void} o.onPick 选中的换了人（含第一次默认选中）
+ * @param {(item:any, tab:"plugins"|"catalog") => void} [o.onOpen] 人**动手点**了一条（含深链）
  * @param {(data:any) => void} [o.onData] 取到/刷新了数据
  * @param {(inline:boolean) => void} [o.onPlace] 侧栏收起、列表回到页面里时通知外面改列数
  */
@@ -148,6 +149,14 @@ export function createNavList(o = {}) {
     return tab === "plugins" ? inCat || null : inReg || null;
   };
 
+  /** 收起 / 展开一组。就是棵树：组能折，条数一直挂在标题上，
+      折起来也不丢「这一类里有几条」。 */
+  function toggleFold(o) {
+    if (KEEP.fold.has(o)) KEEP.fold.delete(o);
+    else KEEP.fold.add(o);
+    paint();
+  }
+
   function paint() {
     const arr = listOf();
     if (!arr.length) {
@@ -168,7 +177,11 @@ export function createNavList(o = {}) {
         {
           type: "button",
           "aria-selected": String(sel === x.id),
-          onclick: () => select(x.id),
+          onclick: () => {
+            select(x.id);
+            // 点一条才算「打开」；页面重建时的自动选中不算，否则一进页面就自己开一张签
+            if (o.onOpen) o.onOpen(x, tab);
+          },
         },
         h(
           "div.tbx-it-hd",
@@ -206,16 +219,23 @@ export function createNavList(o = {}) {
         // 搜的时候空组不占地方；不搜的时候留着 —— 让人一眼看出这一档是「没有」
         if (!sub.length && q) continue;
         const live = sub.filter((x) => x.live).length;
+        const folded = KEEP.fold.has(g.o);
         nodes.push(
           h(
-            "div.tbx-grp",
-            { title: g.hint },
+            "button.tbx-grp",
+            {
+              type: "button",
+              title: g.hint + (sub.length ? "。点一下收起 / 展开" : ""),
+              "aria-expanded": String(!!sub.length && !folded),
+              onclick: () => toggleFold(g.o),
+            },
+            h("span.chev", { "aria-hidden": "true" }, icon("chevron", { size: 11 })),
             h("span", null, g.t),
             h("b", null, String(sub.length)),
             sub.length ? live ? h("em", null, live + " 在跑") : null : h("em", null, "暂时没有")
           )
         );
-        if (sub.length) nodes.push(...sub.map(row));
+        if (sub.length && !folded) nodes.push(...sub.map(row));
       }
     } else {
       nodes.push(...arr.map(row));
@@ -248,6 +268,8 @@ export function createNavList(o = {}) {
     if (sel === id) return;
     sel = KEEP.sel = id;
     paint();
+    // 换人之后把它带进眼里：从签切回来、或者深链直接落某一条，列表都跟着走
+    listEl.querySelector('.tbx-item[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
   };
 
   /* 侧栏收起来时它待在页面里（由宿主给一块地），展开时回侧栏槽位。 */
@@ -295,6 +317,13 @@ export function createNavList(o = {}) {
     load,
     paint,
     select,
+    /** 程序打开一条：选中 + 通知宿主开签（深链、右栏「去看看」都走这个）。 */
+    open(id) {
+      const it = find(id);
+      if (!it) return;
+      select(id);
+      if (o.onOpen) o.onOpen(it, tab);
+    },
     setTab,
     find,
     twin,

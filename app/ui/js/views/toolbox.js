@@ -17,7 +17,7 @@
 //     那一份，不是它的照片。照片在右栏。
 
 import { h } from "../lib/dom.js";
-import { btn, pagehd, badge, toast, modal, emptyState } from "../components.js";
+import { btn, pagehd, badge, toast, modal, emptyState, dot } from "../components.js";
 import { icon } from "../icons.js";
 import { openUrl, moshanConn, pluginRun, glueLaunch } from "../lib/bridge.js";
 import { createNavList, originBadge, KIND } from "./nav-list.js";
@@ -65,6 +65,10 @@ function openUrlOf(it) {
 /* 侧栏那一列是共用组件（见 nav-list.js）：切到模块制作再回来，
    它是同一份、还停在刚才选中的那条 —— 页面重画不该把人的位置弄丢。 */
 
+/* 中间开着哪几张签。放在模块级：切去模块制作再回来，签还在、内容也还在
+   （iframe 跟着 DOM 一起被摘掉的话就白开一遍了，所以重进页面时按这份清单重建）。 */
+const TABS = { list: [], active: "" };
+
 let hookNav = null;
 
 export function mountToolboxNav(slot, inline) {
@@ -77,7 +81,11 @@ export function viewToolbox(opts = {}) {
   // 调试和「把某一条发给别人看」都用得上，不用每次从头翻列表。
   const want = (opts && opts.param) || "";
 
-  const stageEl = h("section.tbx-col.tbx-stage");
+  // 中间这一栏分三层：签条 / 一堆签的面 / 说不出来就空着
+  const tabsEl = h("div.tbx-tabs");
+  const panesEl = h("div.tbx-panes");
+  const statusEl = h("div.tbx-status");
+  const stageEl = h("section.tbx-col.tbx-stage", null, tabsEl, panesEl);
   const infoEl = h("aside.tbx-col.tbx-info");
   const inlineSlot = h("div.tbx-inline-slot");
   const bodyEl = h("div.tbx-body", null, inlineSlot, stageEl, infoEl);
@@ -101,12 +109,15 @@ export function viewToolbox(opts = {}) {
   });
 
   const nav = createNavList({
+    // 选中变了只影响右栏说明和底边状态；中间那几张签由 onOpen 决定，不跟着重画
     onPick: () => {
-      paintStage();
       paintInfo();
+      paintStatus();
     },
+    onOpen: (it, tab) => openTab(it, tab === "catalog" ? "catalog" : "plugin"),
     onData: (d) => {
       paintStats();
+      syncTabs();
       if (d.note) {
         say.hidden = false;
         say.replaceChildren(h("span.mk-warn", null, d.note));
@@ -117,7 +128,253 @@ export function viewToolbox(opts = {}) {
 
   hookNav = (slot, inline) => nav.mount(slot, inline || inlineSlot);
 
-  /* ══ 中：用它 ══════════════════════════════════════════ */
+  /* ══ 中：用它（一栏签，一签一个） ══════════════════════
+     左边的列表点一下 = 在中间开一张签。签能切、能关，**换签不重载上一条**：
+     iframe 留在那儿，虫巢思维看到一半跳去看记账，回来还是原处。
+     一个签都没开的时候中间空着说一句，不预开 —— 预开等于替人决定他要看什么。 */
+
+  const tabKey = (it, kind) => kind + ":" + it.id;
+  const activeTab = () => TABS.list.find((t) => t.key === TABS.active) || null;
+  const poolOf = (kind) =>
+    (kind === "catalog" ? (nav.data && nav.data.entries) : (nav.data && nav.data.plugins)) || [];
+  const findIn = (id, kind) => poolOf(kind).find((x) => x.id === id) || null;
+
+  /** 一张签的主体：能嵌就嵌它本身（点得动），嵌不了就留白把话说明白。 */
+  function paneFor(t) {
+    const box = h("div.tbx-pane", { "data-key": t.key });
+    if (t.kind === "catalog") box.append(stageCatalog(t.item));
+    else if (liveUrl(t.item)) {
+      box.append(
+        h("iframe.tbx-frame", {
+          title: t.item.name,
+          src: liveUrl(t.item),
+          // 它自己的页面要能跑脚本、能提交表单、能开自己的弹窗；不给同源，
+          // 免得它反过来动装配台这一页
+          sandbox: "allow-scripts allow-forms allow-popups allow-downloads allow-same-origin",
+          referrerpolicy: "no-referrer",
+        })
+      );
+    } else box.append(voidStage(t.item));
+    t.pane = box;
+    return box;
+  }
+
+  function paintTabs() {
+    const chips = TABS.list.map((t) => {
+      const on = t.key === TABS.active;
+      return h(
+        "div.tbx-tab",
+        {
+          role: "tab",
+          tabindex: "0",
+          "aria-selected": String(on),
+          title: (t.item.summary || t.item.name) + "\n双击在新窗口打开",
+          onclick: () => activate(t.key),
+          onkeydown: (e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              activate(t.key);
+            }
+          },
+          ondblclick: () => {
+            const u = openUrlOf(t.item);
+            if (u) openUrl(u);
+          },
+        },
+        dot(t.item.live ? "moss" : "", !!t.item.live),
+        h("b.ellipsis", null, t.item.name),
+        h(
+          "button.tbx-tab-x",
+          {
+            type: "button",
+            title: "关掉这一签",
+            onclick: (e) => {
+              e.stopPropagation();
+              closeTab(t.key);
+            },
+          },
+          icon("x", { size: 11 })
+        )
+      );
+    });
+
+    const t = activeTab();
+    const can = t ? openUrlOf(t.item) : "";
+    // 动作跟着「当前这一签」走，所以放在签条的右端，不占每一签本身的位置
+    const acts = h(
+      "div.tbx-tabs-a",
+      null,
+      t && liveUrl(t.item)
+        ? h(
+            "button.tbx-tab-a",
+            { type: "button", title: "重新载入这一签", onclick: () => reloadActive() },
+            icon("sync", { size: 13 })
+          )
+        : null,
+      can
+        ? h(
+            "button.tbx-tab-a",
+            { type: "button", title: "在新窗口打开", onclick: () => openUrl(can) },
+            icon("export", { size: 13 })
+          )
+        : null,
+      h(
+        "button.tbx-tab-a",
+        {
+          type: "button",
+          title: infoHidden ? "显示右边那栏说明" : "收起右边那栏说明（中间更宽）",
+          onclick: () => toggleInfo(),
+        },
+        icon("sidebar", { size: 13 })
+      )
+    );
+
+    tabsEl.replaceChildren(...chips, ...(TABS.list.length ? [acts] : []));
+    tabsEl.hidden = !TABS.list.length;
+  }
+
+  /** 底下那条状态栏：这一签现在是什么、地址是什么（跟参考的笔记应用一样，全局一条）。 */
+  function paintStatus() {
+    const t = activeTab();
+    if (!t) {
+      statusEl.replaceChildren(
+        h("span", null, "没有打开的签"),
+        h("span.faint", null, "左边点一条，它就在这儿开一张")
+      );
+      return;
+    }
+    const it = t.item;
+    const how = t.kind === "catalog"
+      ? "目录里的一条，还没装到本机"
+      : it.shape === "desktop"
+      ? it.live
+        ? "桌面应用，开着的时候在它自己的窗口里"
+        : "桌面应用，还没打开"
+      : liveUrl(it)
+      ? "可以直接在上面点，跟装配台互不干涉"
+      : it.live
+      ? "它在跑，但没有能嵌进来的页面"
+      : "它没在跑";
+    // 状态栏只放真有的东西：replaceChildren 会把 null 当成文字 "null" 画出来
+    statusEl.replaceChildren(
+      ...[
+        dot(it.live ? "moss" : "", !!it.live),
+        h("span", null, it.live ? "运行中" : "没在跑"),
+        it.port ? h("span.mono", null, ":" + it.port) : null,
+        h("span.faint", null, how),
+        h("span.mono.tbx-status-url", { title: plainUrl(String(it.url || "")) }, plainUrl(String(it.url || ""))),
+      ].filter(Boolean)
+    );
+  }
+
+  function showBlank() {
+    panesEl.replaceChildren(
+      emptyState({ iconName: "tool", title: "中间空着", desc: "左边挑一条，它就在这儿开一张签。签可以同时开好几张，也可以关。" })
+    );
+  }
+
+  function openTab(it, kind) {
+    const key = tabKey(it, kind);
+    const had = TABS.list.find((t) => t.key === key);
+    if (had) {
+      had.item = it;
+      activate(key);
+      return;
+    }
+    TABS.list.push({ key, kind, id: it.id, item: it, pane: null });
+    activate(key);
+  }
+
+  function activate(key) {
+    const t = TABS.list.find((x) => x.key === key);
+    if (!t) return;
+    TABS.active = key;
+    // 空态跟签不能同时在场：先把它摘掉，再挂这一签
+    panesEl.querySelector(".empty")?.remove();
+    if (!t.pane) panesEl.append(paneFor(t));
+    for (const n of TABS.list) if (n.pane) n.pane.hidden = n.key !== key;
+    // 左栏高亮跟上：点的是签，看的是同一件东西
+    const tab = t.kind === "catalog" ? "catalog" : "plugins";
+    if (nav.tab !== tab) nav.setTab(tab);
+    nav.select(t.item.id);
+    paintTabs();
+    paintStatus();
+    paintInfo();
+  }
+
+  function closeTab(key) {
+    const i = TABS.list.findIndex((t) => t.key === key);
+    if (i < 0) return;
+    const [gone] = TABS.list.splice(i, 1);
+    if (gone.pane) gone.pane.remove();
+    if (TABS.active !== key) {
+      paintTabs();
+      return;
+    }
+    const next = TABS.list[Math.min(i, TABS.list.length - 1)];
+    TABS.active = next ? next.key : "";
+    if (next) activate(next.key);
+    else {
+      paintTabs();
+      paintStatus();
+      showBlank();
+    }
+  }
+
+  /** 「重新载入」只换这一签的 iframe，别的签和左边列表都不动。 */
+  function reloadActive() {
+    const t = activeTab();
+    if (!t || !t.pane) return;
+    const f = t.pane.querySelector(".tbx-frame");
+    const u = liveUrl(t.item);
+    if (f && u) {
+      f.src = u;
+      toast("已重新载入", 1200);
+      return;
+    }
+    refreshActive();
+  }
+
+  /** 这一签的状态变了（刚起过 / 刚叫到前台）：按新数据重画它自己。 */
+  function refreshActive() {
+    const t = activeTab();
+    if (!t) return;
+    const fresh = findIn(t.item.id, t.kind);
+    if (fresh) t.item = fresh;
+    const box = paneFor(t);
+    panesEl.querySelector(".empty")?.remove();
+    if (t.pane) t.pane.replaceWith(box);
+    else panesEl.append(box);
+    for (const n of TABS.list) if (n.pane) n.pane.hidden = n.key !== TABS.active;
+    paintTabs();
+    paintStatus();
+    paintInfo();
+  }
+
+  /** 重扫之后：每一签把条目换成新的那份；「能嵌 / 不能嵌」变了的，把它重画。 */  function syncTabs() {
+    for (const t of TABS.list) {
+      const fresh = findIn(t.id, t.kind);
+      if (!fresh) continue;
+      const was = t.kind !== "catalog" && !!liveUrl(t.item);
+      t.item = fresh;
+      const now = t.kind !== "catalog" && !!liveUrl(fresh);
+      if (was !== now) {
+        const box = paneFor(t);
+        if (t.pane) t.pane.replaceWith(box);
+      }
+    }
+    for (const n of TABS.list) if (n.pane) n.pane.hidden = n.key !== TABS.active;
+    paintTabs();
+    paintStatus();
+  }
+
+  /** 右边那栏收起来 / 放回去。中间要更大一块时按它，选择记在内存里。 */
+  let infoHidden = false;
+  function toggleInfo() {
+    infoHidden = !infoHidden;
+    bodyEl.classList.toggle("tbx-body--noinfo", infoHidden);
+    paintTabs();
+  }
 
   /** 嵌不进来的那一条：中间空着把话说清楚，能点的一律给按钮。
       这里不放截图 —— 中间这块的语义是「它本身」，一张过期的照片会假装成它。 */
@@ -181,7 +438,7 @@ export function viewToolbox(opts = {}) {
       toast("叫不动它：" + ((e && (e.message || e)) || "胶水服务没应答"), 3600);
       return;
     }
-    setTimeout(() => paintStage(true), 900);
+    setTimeout(() => refreshActive(), 900);
   }
 
   /** 起一条没在跑的服务，起来之后重扫一遍把它嵌进来。 */
@@ -195,24 +452,12 @@ export function viewToolbox(opts = {}) {
     await load(true);
   }
 
+  /** 一签里的东西：能嵌就嵌（点得动），嵌不了就留白说明。
+      动作（重新载入 / 新窗口）不在这儿 —— 它们跟着「当前这一签」走，在签条右端。 */
   function stagePlugin(p) {
     const url = liveUrl(p);
-    const can = openUrlOf(p);
-
-    const bar = h(
-      "div.tbx-bar",
-      null,
-      h("div.tbx-bar-t", null, h("b.ellipsis", null, p.name), bdg(p.origin)),
-      h(
-        "div.tbx-bar-a",
-        null,
-        url ? btn("重新载入", { size: "sm", kind: "ghost", iconName: "sync", onclick: () => paintStage(true) }) : null,
-        can ? btn("新窗口", { size: "sm", kind: "ghost", iconName: "export", onclick: () => openUrl(can) }) : null
-      )
-    );
-
     if (url) {
-      const frame = h("iframe.tbx-frame", {
+      return h("iframe.tbx-frame", {
         title: p.name,
         src: url,
         // 它自己的页面要能跑脚本、能提交表单、能开自己的弹窗；不给同源，
@@ -220,34 +465,14 @@ export function viewToolbox(opts = {}) {
         sandbox: "allow-scripts allow-forms allow-popups allow-downloads allow-same-origin",
         referrerpolicy: "no-referrer",
       });
-      return [
-        bar,
-        frame,
-        h(
-          "div.tbx-foot",
-          null,
-          h("span", null, String(p.url || "").startsWith("/") ? "中台自己的面板，直接在这儿点。" : "可以直接在上面点。它跑在自己的端口上，与装配台互不干涉。"),
-          h("span.mono", null, plainUrl(url))
-        ),
-      ];
     }
-
-    return [bar, voidStage(p)];
+    return voidStage(p);
   }
 
   function stageCatalog(e) {
     const twinIt = (nav.data.plugins || []).find((p) => p.id === e.id);
-    const bar = h(
-      "div.tbx-bar",
-      null,
-      h("div.tbx-bar-t", null, h("b.ellipsis", null, e.name), badge(KIND[e.kind] || "目录", "plain")),
-      h("div.tbx-bar-a", null, twinIt ? btn("去用它", { size: "sm", kind: "primary", iconName: "arrow-right", onclick: () => jumpTo(e.id) }) : null)
-    );
-
     const mods = e.modules || [];
-    return [
-      bar,
-      h(
+    return h(
         "div.tbx-hold",
         null,
         h("div.tbx-hold-none", null, icon("box", { size: 30 }), h("span", null, twinIt ? "这条已经装在本机" : "它在目录里，还没装到本机")),
@@ -277,30 +502,7 @@ export function viewToolbox(opts = {}) {
             e.repo ? btn("上游仓库", { size: "sm", kind: "ghost", iconName: "export", onclick: () => openUrl("https://github.com/" + e.repo) }) : null
           )
         )
-      ),
-    ];
-  }
-
-  function paintStage(sameOnly) {
-    const it = nav.sel ? nav.find(nav.sel) : null;
-    if (!it) {
-      stageEl.replaceChildren(
-        h("div.tbx-bar", null, h("div.tbx-bar-t", null, h("b", null, "没有选中"))),
-        emptyState({ iconName: "tool", title: "侧栏里选一个", desc: "挑中之后，中间就是它自己的界面。" })
-      );
-      return;
-    }
-    // 「重新载入」只换 iframe，不动别的，免得列表跟着重画
-    if (sameOnly) {
-      const f = stageEl.querySelector(".tbx-frame");
-      const u = liveUrl(it);
-      if (f && u) {
-        f.src = u;
-        toast("已重新载入", 1200);
-        return;
-      }
-    }
-    stageEl.replaceChildren(...(nav.tab === "plugins" ? stagePlugin(it) : stageCatalog(it)));
+    );
   }
 
   /* ══ 右：它是什么 ══════════════════════════════════════ */
@@ -517,9 +719,10 @@ export function viewToolbox(opts = {}) {
 
   const setTab = (t) => nav.setTab(t);
 
+  /** 「去用它」（右栏那条）＝ 切到本机模块，并在中间把它开成一张签。 */
   const jumpTo = (id) => {
     nav.setTab("plugins");
-    nav.select(id);
+    nav.open(id);
   };
 
   /* ══ 取数 ══════════════════════════════════════════════ */
@@ -545,11 +748,18 @@ export function viewToolbox(opts = {}) {
 
   const head = pagehd({
     title: "工作台",
-    lead: "本机装着的都在这儿。侧栏选一条，中间就是它自己的界面，点得动；右边是它是什么、从哪来、长什么样。",
+    lead: "本机装着的都在这儿。左边点一条，中间就开一张签 —— 能同时开好几张，换来换去不重载；右边是它是什么、从哪来、长什么样。",
     aside: h("div.row.gap-2", null, say, statsEl, scanBtn),
   });
 
-  stageEl.replaceChildren(h("div.tbx-bar", null, h("div.tbx-bar-t", null, h("b", null, "载入中"))));
+  /* 刚进这一页：签条先按记着的清单画出来（上一回开着哪些），但签里的页面要重建 ——
+     上一回那份 DOM 已经随旧页面一起没了，iframe 得重新挂上去。 */
+  for (const t of TABS.list) t.pane = null;
+  if (TABS.list.some((t) => t.key === TABS.active)) TABS.active = TABS.active;
+  else TABS.active = TABS.list.length ? TABS.list[0].key : "";
+  showBlank();
+  paintTabs();
+  paintStatus();
   infoEl.replaceChildren(h("div.tbx-none", null, "—"));
 
   // 先把中台地址问到再取数：面板类条目（/dash?…）要它才补得成能嵌的绝对地址，
@@ -562,9 +772,11 @@ export function viewToolbox(opts = {}) {
     .catch(() => {})
     .then(() => load(false))
     .then(() => {
-      if (want && nav.find(want)) nav.select(want);
+      // 深链（#/toolbox/<id>）直接开成一张签；没有深链就把上一回那几张接回来
+      if (want && (nav.find(want) || (nav.data.entries || []).some((e) => e.id === want))) nav.open(want);
+      else if (TABS.active) activate(TABS.active);
     });
   void boot;
 
-  return h("div.wrap.tbx", null, head, bodyEl);
+  return h("div.wrap.tbx", null, head, bodyEl, statusEl);
 }

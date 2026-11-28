@@ -2913,14 +2913,26 @@ html[data-theme="dark"] .mchip {
 .nav-slot .tbx-list::-webkit-scrollbar-thumb:hover { background: var(--ink-4); }
 
 
-/* 分组标题：整机 / 炼化 / 自建 / 登记。粘在顶边，滚到哪儿都知道自己在看哪一类。 */
+/* 分组标题：整机 / 炼化 / 自建 / 登记。粘在顶边，滚到哪儿都知道自己在看哪一类。
+   它是颗按钮 —— 点一下把这一组收起来（跟参考那棵树一样：组能折，条数一直挂在标题上）。 */
 .tbx-grp {
   position: sticky; top: 0; z-index: 1;
+  width: 100%; text-align: left; cursor: pointer;
   display: flex; align-items: baseline; gap: 5px;
   margin: 2px -1px 1px; padding: 5px 3px 4px;
+  border: 0;
   background: var(--surface-2);
-  font-size: 10.5px; letter-spacing: var(--ls-wide); color: var(--ink-3);
+  font-family: var(--font-ui); font-size: 10.5px; letter-spacing: var(--ls-wide); color: var(--ink-3);
 }
+.tbx-grp:hover { color: var(--ink); }
+.tbx-grp .chev {
+  display: inline-flex; align-items: center;
+  align-self: center; color: var(--ink-4);
+  transition: transform var(--t-fast) var(--ease-out);
+}
+.tbx-grp .chev svg { display: block; }
+.tbx-grp[aria-expanded="true"] .chev { transform: rotate(0deg); }
+.tbx-grp[aria-expanded="false"] .chev { transform: rotate(-90deg); }
 .tbx-grp b {
   font-family: var(--font-mono); font-size: 10px; font-weight: var(--fw-medium);
   color: var(--ink-4); font-variant-numeric: tabular-nums;
@@ -3038,29 +3050,88 @@ html[data-theme="dark"] .mchip {
 
 /* ── 中：用它 ── */
 .tbx-stage { background: var(--surface); }
-.tbx-bar {
-  display: flex; align-items: center; gap: var(--sp-2);
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--line-2);
-  flex: none;
-}
-.tbx-bar-t { display: flex; align-items: center; gap: 7px; min-width: 0; }
-.tbx-bar-t b {
-  min-width: 0; font-size: var(--fs-13); font-weight: var(--fw-medium);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.tbx-bar-a { margin-left: auto; display: flex; gap: 5px; flex: none; }
 
+/* ── 中：签条 + 一堆签 ──
+   参考的是笔记应用那套：点什么就在中间开一张签，能切能关，换签不重载上一条。
+   动作（重新载入 / 新窗口 / 收起说明）跟着「当前这一签」走，所以钉在签条右端，
+   签多了横向滚的时候它不跟着跑。 */
+.tbx-tabs {
+  flex: none;
+  display: flex; align-items: center; gap: 4px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line-2);
+  overflow-x: auto; overflow-y: hidden;
+  scrollbar-width: none;
+}
+.tbx-tabs::-webkit-scrollbar { height: 0; }
+.tbx-tabs[hidden] { display: none; }
+.tbx-tab {
+  flex: none;
+  display: inline-flex; align-items: center; gap: 5px;
+  max-width: 210px; height: 26px; padding: 0 4px 0 9px;
+  border: 1px solid transparent; border-radius: 7px;
+  background: transparent; color: var(--ink-3);
+  font-size: var(--fs-12); cursor: pointer;
+  transition: background var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out);
+}
+.tbx-tab:hover { background: var(--surface-2); color: var(--ink-2); }
+.tbx-tab[aria-selected="true"] {
+  background: var(--surface-2);
+  border-color: var(--line);
+  color: var(--ink);
+  box-shadow: inset 0 -2px 0 var(--brass);
+}
+.tbx-tab b { min-width: 0; font-weight: var(--fw-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tbx-tab .dot { flex: none; }
+.tbx-tab-x {
+  flex: none; width: 16px; height: 16px;
+  display: grid; place-items: center;
+  border: 0; border-radius: 4px; background: transparent; color: var(--ink-4);
+  cursor: pointer; opacity: 0;
+}
+.tbx-tab:hover .tbx-tab-x, .tbx-tab[aria-selected="true"] .tbx-tab-x { opacity: 1; }
+.tbx-tab-x:hover { background: var(--line-2); color: var(--ink); }
+.tbx-tabs-a {
+  position: sticky; right: 0;
+  margin-left: auto; padding-left: 6px;
+  display: flex; align-items: center; gap: 2px;
+  background: var(--surface);
+}
+.tbx-tab-a {
+  width: 24px; height: 24px;
+  display: grid; place-items: center;
+  border: 0; border-radius: 6px; background: transparent; color: var(--ink-4);
+  cursor: pointer;
+}
+.tbx-tab-a:hover { background: var(--surface-2); color: var(--ink); }
+
+.tbx-panes { flex: 1; min-height: 0; display: flex; }
+/* 一张签都没开的时候：空状态自己撑满，不要挤在左边一条 */
+.tbx-panes > .empty { flex: 1; justify-content: center; }
+.tbx-pane { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.tbx-pane[hidden] { display: none; }
 .tbx-frame { flex: 1; width: 100%; min-height: 0; border: 0; background: #fff; }
 
-.tbx-foot {
+/* 底边状态栏：这一签是什么、地址是什么。全局一条，跟参考的笔记应用一样。 */
+.tbx-status {
   flex: none;
-  display: flex; align-items: center; gap: var(--sp-2);
-  padding: 6px 10px;
-  border-top: 1px solid var(--line-2);
-  font-size: 10.5px; color: var(--ink-4);
+  display: flex; align-items: center; gap: 7px;
+  height: 22px; padding: 0 2px;
+  font-size: 10.5px; color: var(--ink-3);
 }
-.tbx-foot .mono { margin-left: auto; max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tbx-status-url {
+  margin-left: auto; max-width: 46%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--ink-4);
+}
+
+/* 说明那栏收起来：中间直接吃满 */
+.tbx-body--noinfo { grid-template-columns: minmax(0, 1fr); }
+.tbx-body--noinfo .tbx-info { display: none; }
+.tbx-body--3.tbx-body--noinfo { grid-template-columns: 258px minmax(0, 1fr); }
+@media (max-width: 1240px) {
+  .tbx-body--3.tbx-body--noinfo { grid-template-columns: 226px minmax(0, 1fr); }
+}
 
 /* 嵌不进来的那一条：中间整块空着把话说清楚。不给截图 —— 这里要的是「它本身」，
    一张过期照片会假装成它。所以这块是留白 + 一句话 + 能点的按钮，不做假画面。 */
