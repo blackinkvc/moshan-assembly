@@ -3,14 +3,14 @@
   "store_id": "local",
   "name": "本机仓库",
   "description": "本机插件仓库（由 tools/moshan.py registry 生成）",
-  "updated_at": "2026-11-28T16:09:05+08:00",
+  "updated_at": "2026-11-28T17:06:01+08:00",
   "plugins": [
     {
       "id": "equity-desk",
       "name": "股权项目台",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "kind": "single",
-      "summary": "企业资料进、结构化项目档案出，登记表一键成 Word",
+      "summary": "资料丢进来，按当前表头自动填好，登记表一键成 Word",
       "author": {
         "name": "pamphile"
       },
@@ -42,8 +42,8 @@
         "python": ">=3.9"
       },
       "manifest": "equity-desk/moshan.json",
-      "size": 1643,
-      "sha256": "4c762378a8c43c01bc2817c0b3582abf588d84e6e29c620b1a1c83842ddbbf17"
+      "size": 2234,
+      "sha256": "0326ab6cb029142250e1d9a921937b9a3f4853dc947232ff672e691d8f26819f"
     },
     {
       "id": "daily-digest",

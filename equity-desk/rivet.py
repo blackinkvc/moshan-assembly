@@ -10,6 +10,7 @@
 """
 
 import argparse
+import base64
 import datetime
 import json
 import os
@@ -20,7 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from core import check, render, store  # noqa: E402
+from core import check, ingest as ingest_mod, mapper, render, store  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 UI = os.path.join(HERE, "ui", "index.html")
@@ -183,6 +184,12 @@ class Handler(BaseHTTPRequestHandler):
             if len(rest) == 2 and rest[1] == "patch":
                 return self.patch(deal, data)
 
+        if path == "/api/ingest":
+            return self.ingest(data)
+
+        if path == "/api/ingest/apply":
+            return self.apply_fill(data)
+
         if path == "/api/sample":
             n = store.seed_from_samples()
             return self.send_json({"imported": n})
@@ -226,6 +233,67 @@ class Handler(BaseHTTPRequestHandler):
         with LOCK:
             store.save(deal, deal.get("id"))
         return self.send_json({"deal": deal, "issues": check.run(deal)})
+
+    def ingest(self, data):
+        name = (data or {}).get("filename") or "未命名"
+        try:
+            raw = base64.b64decode((data or {}).get("b64") or "")
+        except Exception:
+            return self.send_json({"error": "文件内容传输不完整"}, 400)
+        if not raw:
+            return self.send_json({"error": "没有收到文件内容"}, 400)
+        try:
+            doc = ingest_mod.parse(name, raw)
+        except ingest_mod.IngestError as ex:
+            return self.send_json({"error": str(ex)}, 400)
+        view = render.load_view((data or {}).get("view") or "registration")
+        deal = store.get((data or {}).get("deal_id")) if (data or {}).get("deal_id") else None
+        try:
+            p = mapper.plan(doc, view, deal)
+        except Exception as ex:
+            return self.send_json({"error": "%s: %s" % (type(ex).__name__, ex)}, 500)
+        return self.send_json({"plan": p, "deal_id": deal.get("id") if deal else None})
+
+    def apply_fill(self, data):
+        data = data or {}
+        src = data.get("file") or ""
+        values = {}
+        for f in data.get("fields") or []:
+            values[f["path"]] = {"value": f.get("value"), "score": f.get("score"),
+                                 "locator": f.get("locator", ""), "quote": f.get("quote", ""),
+                                 "file": src}
+        for t in data.get("tables") or []:
+            for k, v in (t.get("sets") or {}).items():
+                values[k] = {"value": v, "score": t.get("score"),
+                             "locator": t.get("locator", ""),
+                             "quote": t.get("title", ""), "file": src}
+        if not values:
+            return self.send_json({"error": "没有勾选任何内容"}, 400)
+
+        did = data.get("deal_id")
+        deal = store.get(did) if did else None
+        created = deal is None
+        if created:
+            deal = store.blank()
+        filled = store.fill(deal, values, {"file": src})
+
+        view = render.load_view(data.get("view") or "registration")
+        if created:
+            name = store.dig(deal, "company.name") or ""
+            did = store.safe_id(name, store.dig(deal, "company.founded"))
+            base, n = did, 2
+            while store.get(did):
+                did = "%s-%d" % (base, n)
+                n += 1
+            deal["pending"] = mapper.empty_paths(view, deal)
+            deal["gaps"] = [{"field": p, "reason": "资料里没有这一项"} for p in deal["pending"]]
+        else:
+            deal["pending"] = [p for p in (deal.get("pending") or [])
+                               if store.dig(deal, p) in (None, "", [], {})]
+        with LOCK:
+            did, _ = store.save(deal, did)
+        return self.send_json({"id": did, "created": created, "filled": len(filled),
+                               "deal": deal, "issues": check.run(deal)})
 
     def export(self, deal, data):
         view_id = (data or {}).get("view") or "registration"

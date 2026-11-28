@@ -3,26 +3,63 @@
   "spec": "2.1",
   "id": "equity-desk",
   "name": "股权项目台",
-  "version": "0.1.0",
-  "summary": "企业资料进、结构化项目档案出，登记表一键成 Word",
-  "description": "把一份企业资料（登记表、BP、财报、访谈纪要）抽成统一的 deal.json：12 组字段、每个字段带出处与置信度。网页上直接改，改完按视图配置导出 Word。抽取不在插件里做——插件只负责数据池、界面、导出，所以它离线可跑、不需要任何 API Key，权限里也没有网络。",
-  "author": { "name": "pamphile" },
+  "version": "0.2.0",
+  "summary": "资料丢进来，按当前表头自动填好，登记表一键成 Word",
+  "description": "把企业资料（登记表、尽调底稿、财报 Excel）丢进窗口，插件按当前视图的表头逐栏对位：表单一列列认「栏目→值」，数据表按列名整表搬过来，财务与损益按年份对齐；认不出的会列成待确认，写入前逐条勾选。对位是规则做的，不调模型、不联网。每个字段留下「来源文件 / 位置 / 原文」，需要时能回到原处核对。",
+  "author": {
+    "name": "pamphile"
+  },
   "license": "MIT",
   "kind": "single",
   "category": "投资",
   "catalog_category": "app",
   "group": "plugin",
-  "keywords": ["equity", "investment", "fa", "deal", "memo", "docx", "dd"],
-  "tags": ["ui", "data", "office"],
-  "permissions": ["fs:项目档案", "exec:python3"],
-  "requires": { "moshan": ">=2.1", "python": ">=3.9" },
-  "ui": { "path": "/", "embed": "iframe", "open": "panel" },
-  "health": { "path": "/api/ping", "interval": 30, "timeout": 3, "expect_body": "ok" },
-  "cards": { "api": "/api/cards" },
-  "data": { "env": "EQUITY_DIR", "default": "~/Documents/AI项目/20-股权项目" },
+  "keywords": [
+    "equity",
+    "investment",
+    "fa",
+    "deal",
+    "memo",
+    "docx",
+    "dd"
+  ],
+  "tags": [
+    "ui",
+    "data",
+    "office"
+  ],
+  "permissions": [
+    "fs:项目档案",
+    "exec:python3"
+  ],
+  "requires": {
+    "moshan": ">=2.1",
+    "python": ">=3.9"
+  },
+  "ui": {
+    "path": "/",
+    "embed": "iframe",
+    "open": "panel"
+  },
+  "health": {
+    "path": "/api/ping",
+    "interval": 30,
+    "timeout": 3,
+    "expect_body": "ok"
+  },
+  "cards": {
+    "api": "/api/cards"
+  },
+  "data": {
+    "env": "EQUITY_DIR",
+    "default": "~/Documents/AI项目/20-股权项目"
+  },
   "runtime": {
     "entry": "rivet.py",
-    "args": ["--serve", "--no-open"],
+    "args": [
+      "--serve",
+      "--no-open"
+    ],
     "cwd": ".",
     "restart": "on-failure"
   },
@@ -30,7 +67,22 @@
     "cn.moshan.contract": {
       "note": "抽取由外部（对话或上游脚本）完成，插件只吃 deal-1.0 契约；schema/deal-1.0.json 是唯一约定",
       "schema": "schema/deal-1.0.json",
-      "views": ["registration"]
+      "views": [
+        "registration"
+      ],
+      "ingest": {
+        "formats": [
+          "docx",
+          "xlsx",
+          "csv",
+          "tsv",
+          "txt",
+          "md"
+        ],
+        "note": "纯规则对位：表头同义词典 + 列名相似度 + 年度矩阵识别；不调用模型，无需网络",
+        "api": "/api/ingest",
+        "apply": "/api/ingest/apply"
+      }
     }
   }
 }

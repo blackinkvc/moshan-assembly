@@ -104,6 +104,42 @@ caption{text-align:left;font-size:11px;color:var(--ink-3);padding:8px 2px 4px;le
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;
   padding:10px 16px;border-radius:8px;font-size:12px;opacity:0;transition:opacity .18s;pointer-events:none}
 .toast.on{opacity:1}
+/* ---- 导入资料：拖放 + 审阅面板 ---- */
+#drop{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;
+  background:rgba(247,246,242,.95);pointer-events:none;backdrop-filter:blur(2px)}
+#drop.on{display:flex}
+#drop div{border:2px dashed var(--brass);border-radius:16px;padding:36px 52px;text-align:center;
+  background:#fff;box-shadow:0 16px 40px rgba(0,0,0,.08);font-size:15px;color:var(--brass-ink)}
+#drop span{display:block;font-size:12px;color:var(--ink-3);margin-top:6px}
+.mask{position:fixed;inset:0;z-index:50;display:none;align-items:center;justify-content:center;
+  padding:28px;background:rgba(26,26,24,.32)}
+.mask.on{display:flex}
+.modal{background:var(--surface);border-radius:14px;width:min(900px,100%);max-height:88vh;
+  display:flex;flex-direction:column;box-shadow:0 24px 60px rgba(0,0,0,.20)}
+.m-h{padding:15px 20px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.m-h b{font-size:15px;font-weight:600}
+.m-h span{font-size:11px;color:var(--ink-3)}
+.m-b{overflow:auto;padding:4px 20px 16px}
+.m-f{padding:12px 20px;border-top:1px solid var(--line);display:flex;gap:10px;align-items:center}
+.m-f .grow{flex:1;display:flex;gap:14px;align-items:center;font-size:12px;color:var(--ink-2)}
+.sec{margin-top:14px}
+.sec h3{font-size:12px;font-weight:600;color:var(--ink-2);margin:0 0 4px;display:flex;gap:8px;align-items:baseline}
+.sec h3 em{font-style:normal;font-size:11px;color:var(--ink-3);font-weight:400}
+.pick{display:grid;grid-template-columns:18px minmax(0,1fr);gap:10px;padding:8px 6px;
+  border-bottom:1px solid var(--line);align-items:start;cursor:pointer}
+.pick:hover{background:#fbfaf7}
+.pick input{margin-top:2px}
+.pick .to{font-weight:500;font-size:12.5px}
+.pick .from{font-size:11px;color:var(--ink-4);margin-top:2px;font-family:ui-monospace,Menlo,monospace}
+.pick .val{margin-top:3px;font-size:12px;color:var(--ink-2);line-height:1.5;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.badge{font-size:10px;padding:1px 5px;border-radius:4px;border:1px solid var(--line);
+  color:var(--ink-3);margin-left:6px;vertical-align:1px}
+.badge.new{color:var(--moss);border-color:#cfdfd3;background:var(--moss-soft)}
+.badge.overwrite{color:var(--clay);border-color:#ecd6d0;background:var(--clay-soft)}
+details.more{margin-top:14px;font-size:12px;color:var(--ink-3)}
+details.more summary{cursor:pointer;color:var(--ink-2)}
+details.more div{padding:4px 2px;border-bottom:1px dotted var(--line)}
 @media (max-width:980px){
   .app{grid-template-columns:1fr}
   .rail{display:none}
@@ -118,6 +154,7 @@ caption{text-align:left;font-size:11px;color:var(--ink-3);padding:8px 2px 4px;le
     <div class="rail-h"><b>项目</b><span id="cnt">—</span></div>
     <div class="rail-list" id="rail"></div>
     <div class="rail-f">
+      <button class="ghost" onclick="pickDoc()">丢文件进来 · 按表头填</button>
       <button class="ghost" onclick="importJson()">导入 deal.json</button>
       <button class="ghost" onclick="reveal()">打开数据目录</button>
     </div>
@@ -144,6 +181,9 @@ caption{text-align:left;font-size:11px;color:var(--ink-3);padding:8px 2px 4px;le
     </div>
   </div>
 </div>
+<div id="drop"><div>松手，按当前表头填入<span>支持 .docx / .xlsx / .csv / .txt / .md</span></div></div>
+<div class="mask" id="mask"><div class="modal" id="modal"></div></div>
+<input type="file" id="doc" accept=".docx,.xlsx,.csv,.tsv,.txt,.md" style="display:none" onchange="onDocPick(this)">
 <div class="toast" id="toast"></div>
 <input type="file" id="file" accept=".json" style="display:none">
 
@@ -408,6 +448,127 @@ function importJson() {
 }
 
 async function reveal() { try { await api("/api/reveal", {method: "POST", body: "{}"}); } catch (e) {} }
+
+/* ---------------- 导入资料 ---------------- */
+let dragN = 0;
+
+function pickDoc() { const f = $("doc"); f.value = ""; f.click(); }
+function onDocPick(el) { if (el.files && el.files[0]) sendDoc(el.files[0]); }
+
+async function sendDoc(file) {
+  const ext = (file.name.split(".").pop() || "").toLowerCase();
+  if (!["docx", "xlsx", "csv", "tsv", "txt", "md"].includes(ext)) {
+    toast("暂不支持 ." + ext + "，请用 docx / xlsx / csv / txt");
+    return;
+  }
+  toast("正在读 " + file.name);
+  const buf = new Uint8Array(await file.arrayBuffer());
+  let bin = "";
+  for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+  try {
+    const r = await api("/api/ingest", {
+      method: "POST",
+      body: JSON.stringify({filename: file.name, b64: btoa(bin), view: "registration",
+                            deal_id: S.deal ? S.deal.id : null})
+    });
+    renderPlan(r.plan);
+  } catch (e) {
+    toast("读不了这个文件：" + e.message.slice(0, 60));
+  }
+}
+
+function preview(v) {
+  if (Array.isArray(v)) return v.map(x => typeof x === "object" ? (x.title || x.name || "") : x).join(" ／ ");
+  return String(v == null ? "" : v).replace(/\n/g, " ");
+}
+
+function renderPlan(plan) {
+  S.plan = plan;
+  const fields = plan.fields.filter(x => x.value !== "" && x.state !== "empty");
+  const badge = {new: "新增", overwrite: "覆盖", same: "相同"};
+  const rowsF = fields.map(x => `
+    <label class="pick">
+      <input type="checkbox" data-f="${esc(JSON.stringify({path: x.path, value: x.value, score: x.score, locator: x.locator, quote: x.quote}))}"
+             ${x.state === "new" ? "checked" : ""}>
+      <span>
+        <span class="to">${esc(x.label)}</span><span class="badge ${x.state}">${badge[x.state] || x.state}</span>
+        ${x.state === "overwrite" ? `<span class="badge">原 ${esc(preview(x.existing)).slice(0, 18)}</span>` : ""}
+        <div class="from">${esc(x.source_label || "—")} · ${esc(x.locator || "")}</div>
+        <div class="val">${esc(preview(x.value))}</div>
+      </span>
+    </label>`).join("") || `<div class="empty">没有认出可填的字段（这份资料可能不是同栏目结构）</div>`;
+
+  const rowsT = plan.tables.map(x => `
+    <label class="pick">
+      <input type="checkbox" data-t="${esc(JSON.stringify({from: x.from, title: x.title, score: x.score, locator: x.locator, sets: x.sets}))}" checked>
+      <span>
+        <span class="to">${esc(x.title)}</span><span class="badge new">${x.rows} 行</span>
+        <div class="from">${esc(x.from)} · ${esc(x.locator)}</div>
+        <div class="val">${esc(x.detail)}</div>
+      </span>
+    </label>`).join("") || `<div class="empty">没有认出可整表搬过来的数据表</div>`;
+
+  const un = plan.unmatched.length
+    ? `<details class="more"><summary>文件里还有 ${plan.unmatched.length} 个栏目，视图里没有对应位置</summary>
+        ${plan.unmatched.map(u => `<div>${esc(u.label)} — ${esc(u.value)}</div>`).join("")}</details>`
+    : "";
+
+  $("modal").innerHTML = `
+    <div class="m-h">
+      <b>${esc(plan.file)}</b>
+      <span>${plan.kind} · ${plan.stats.paragraphs} 段 / ${plan.stats.tables} 张表 · 认出 ${plan.summary.fields} 个字段、${plan.summary.tables} 张表</span>
+    </div>
+    <div class="m-b">
+      <div class="sec"><h3>字段 <em>按当前视图的栏目对位，未勾选的不写入</em></h3>${rowsF}</div>
+      <div class="sec"><h3>表格 <em>整表替换所选栏目，原数据会被覆盖</em></h3>${rowsT}</div>
+      ${un}
+    </div>
+    <div class="m-f">
+      <div class="grow">
+        <label><input type="radio" name="tgt" value="new" checked> 新建项目</label>
+        <label><input type="radio" name="tgt" value="cur" ${S.deal ? "" : "disabled"}>
+          填入当前项目${S.deal ? "（" + esc(dig(S.deal, "company.name") || S.deal.id) + "）" : ""}</label>
+      </div>
+      <button class="btn" onclick="closePlan()">取消</button>
+      <button class="btn primary" onclick="applyPlan()">填入</button>
+    </div>`;
+  $("mask").classList.add("on");
+}
+
+function closePlan() { $("mask").classList.remove("on"); $("modal").innerHTML = ""; }
+
+async function applyPlan() {
+  const fields = [...document.querySelectorAll("[data-f]")].filter(e => e.checked).map(e => JSON.parse(e.dataset.f));
+  const tables = [...document.querySelectorAll("[data-t]")].filter(e => e.checked).map(e => JSON.parse(e.dataset.t));
+  if (!fields.length && !tables.length) { toast("没有勾选任何内容"); return; }
+  const mode = (document.querySelector('input[name="tgt"]:checked') || {}).value;
+  const deal_id = mode === "cur" && S.deal ? S.deal.id : null;
+  try {
+    const r = await api("/api/ingest/apply", {
+      method: "POST",
+      body: JSON.stringify({deal_id, file: S.plan.file, view: "registration", fields, tables})
+    });
+    closePlan();
+    await boot();
+    await openDeal(r.id);
+    toast(r.created ? "已建档，填入 " + r.filled + " 项" : "已填入 " + r.filled + " 项");
+  } catch (e) { toast("写入失败：" + e.message.slice(0, 80)); }
+}
+
+window.addEventListener("dragover", e => {
+  if (e.dataTransfer && [...e.dataTransfer.types].includes("Files")) {
+    e.preventDefault();
+    $("drop").classList.add("on");
+  }
+});
+window.addEventListener("dragleave", e => { if (!e.relatedTarget) $("drop").classList.remove("on"); });
+window.addEventListener("drop", e => {
+  if (!e.dataTransfer || !e.dataTransfer.files.length) return;
+  e.preventDefault();
+  $("drop").classList.remove("on");
+  sendDoc(e.dataTransfer.files[0]);
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape") closePlan(); });
 
 async function boot() {
   const [views, deals] = await Promise.all([api("/api/views"), api("/api/deals")]);

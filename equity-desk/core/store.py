@@ -38,12 +38,12 @@ def exports_dir():
 def safe_id(text, founded=""):
     """id 由公司名 + 成立年份拼成，人工可读，去重靠后缀。"""
     base = re.sub(r"[^a-z0-9\u4e00-\u9fa5]+", "-", (text or "deal").lower()).strip("-")
-    base = re.sub(r"[\u4e00-\u9fa5]", "", base).strip("-") or "deal"
+    base = base or "deal"
     year = ""
     m = re.search(r"(19|20)\d{2}", str(founded or ""))
     if m:
         year = m.group(0)
-    return "%s-%s" % (base[:24], year or datetime.date.today().year)
+    return "%s-%s" % (base[:20].strip("-"), year or datetime.date.today().year)
 
 
 def serialise(deal):
@@ -122,6 +122,66 @@ def seed_from_samples():
         shutil.copyfile(os.path.join(SAMPLES, name), os.path.join(deals_dir(), target))
         copied += 1
     return copied
+
+
+# ---------- 空白档案与写入 ----------
+
+def blank():
+    """一份空档案，字段与 schema/deal-1.0.json 对齐。导入文件时先铺这个底。"""
+    return {
+        "schema": "deal-1.0", "id": "", "updated_at": "",
+        "meta": {"accept_date": "", "serial": "", "owner": "", "members": []},
+        "contact": {"name": "", "mobile": "", "email": ""},
+        "company": {"name": "", "registered_capital": "", "address": "",
+                    "founded": "", "industry": "", "stage": ""},
+        "business": {"summary": "", "revenue_mix": "", "segments": []},
+        "tech": {"points": [], "comparison": {"caption": "", "head": [], "rows": []}},
+        "customers": {"summary": "", "years": []},
+        "orders": {"note": "", "items": []},
+        "market": {"industry": "", "growth": []},
+        "team": [],
+        "cap_table": {"rows": [], "total": {"amount": None, "pct": ""}},
+        "financials": {"years": [], "rows": [], "note": ""},
+        "forecast": {"header": [], "rows": [], "basis": []},
+        "financing": {"summary": "", "round": "", "pre_money": "", "amount": "",
+                      "post_money": "", "old_share": ""},
+        "deal_terms": {"valuation_pre": "", "valuation_post": "", "stake_pct": "",
+                       "terms": "", "exit_path": "", "return_irr": ""},
+        "highlights": [], "risks": [],
+        "provenance": {}, "pending": [], "gaps": [], "conflicts": [],
+    }
+
+
+def fill(deal, values, source=None):
+    """把确认过的填入值写进档案，并留下出处。
+
+    只写值，不判断对不对——判断是人的事；这里保证的是「哪来的」可追溯。
+    """
+    prov = deal.setdefault("provenance", {})
+    touched = []
+    for path, item in (values or {}).items():
+        if isinstance(item, dict) and "value" in item:
+            value, meta = item["value"], item
+        else:
+            value, meta = item, {}
+        if value in ("", None, [], {}):
+            continue
+        poke(deal, path, value)
+        rec = {
+            "status": "extracted",
+            "confidence": meta.get("score"),
+            "source": {
+                "file": meta.get("file") or (source or {}).get("file", ""),
+                "locator": meta.get("locator", ""),
+                "quote": meta.get("quote", ""),
+            },
+            "imported_at": now(),
+        }
+        prov[path] = {k: v for k, v in rec.items() if v not in (None, "")}
+        touched.append(path)
+    pend = deal.get("pending") or []
+    deal["pending"] = [p for p in pend if p not in touched]
+    return touched
 
 
 # ---------- 路径工具：dot path 取值 / 赋值 ----------
