@@ -7,6 +7,7 @@ import { btn, toast, modal, kv, pagehd, emptyState, clearToast } from "./compone
 import { S, hydrate, set, subscribe, toggleTheme, applyTheme } from "./store.js";
 import { register, start, go, parse, current } from "./router.js";
 import { isTauri, onMenu, appInfo, revealDataDir } from "./lib/bridge.js";
+import { repoPill } from "./repo.js";
 import { saveDraft } from "./lib/draft.js";
 import { openExportMd } from "./lib/exportMd.js";
 import { SCENES, SCAT } from "../data/catalog.js";
@@ -27,13 +28,16 @@ import { viewPack } from "./views/pack.js";
 import { viewWip } from "./views/wip.js";
 import { viewMaker } from "./views/maker.js";
 
+// 侧栏分三组，按「这是什么」而不是按功能多寡排：
+//   工作台      —— 总览，不属于任何一条流程；
+//   装配        —— 一条从场景开始的流水线，加上中途存下的草稿；
+//   资源        —— 手头已经有的模块，独立于这一次装配（所以不排在步骤里，
+//                  否则会让人以为必须先走一遍）。
 const NAV = [
   { id: "home", nm: "工作台", ico: "shell" },
-  { id: "scenes", nm: "场景", ico: "layers" },
-  // 模块制作排在装配流程旁边而不是流程里：它是「手头有什么」，
-  // 跟「这次要做成什么」是两件事，混进步骤条会让人以为必须先走一遍。
-  { id: "maker", nm: "模块制作", ico: "box" },
-  { id: "drafts", nm: "草稿箱", ico: "clock" },
+  { grp: "装配", id: "scenes", nm: "场景", ico: "layers" },
+  { grp: "装配", id: "drafts", nm: "草稿箱", ico: "clock" },
+  { grp: "资源", id: "maker", nm: "模块制作", ico: "box" },
 ];
 
 const CRUMB = {
@@ -83,6 +87,7 @@ function buildShell(root) {
     h(
       "div.right.no-drag",
       null,
+      repoPill(),
       cmdBtn,
       themeBtn,
       h(
@@ -137,9 +142,14 @@ function sidebarFooter() {
 
 function renderNav() {
   const cur = parse().name;
-  const nodes = [
-    h("div.nav-label", null, "装配"),
-    ...NAV.map((it) =>
+  const nodes = [];
+  let grp = null;
+  for (const it of NAV) {
+    if (it.grp && it.grp !== grp) {
+      grp = it.grp;
+      nodes.push(h("div.nav-label", null, grp));
+    }
+    nodes.push(
       h(
         "button.nav-item",
         {
@@ -150,8 +160,8 @@ function renderNav() {
         h("span", null, it.nm),
         it.id === "drafts" && S.drafts.length ? h("span.cnt", null, String(S.drafts.length)) : null
       )
-    ),
-  ];
+    );
+  }
 
   // 刚选的场景留在侧栏里：中途去查东西，回来不用重挑
   const rec = S.hub && S.hub.scene ? SCENES.find((s) => s.id === S.hub.scene) : null;
@@ -170,6 +180,11 @@ function renderNav() {
   navEl.replaceChildren(...nodes);
 }
 
+/* 侧栏是「工作台 / 装配 / 资源」三组，面包屑得跟它说同一件事：
+   顶层页面（工作台、场景、模块制作、草稿箱）只写自己，不再挂一个「工作台 ›」；
+   只有从场景展开的那条八步流水线，才写成「装配 › 当前步」。 */
+const TOP_LEVEL = new Set(["home", "scenes", "maker", "drafts"]);
+
 function renderCrumb() {
   const { name, param } = parse();
   const sc = param ? SCENES.find((s) => s.id === param) : null;
@@ -179,8 +194,12 @@ function renderCrumb() {
     crumbEl.replaceChildren();
     return;
   }
+  if (TOP_LEVEL.has(name)) {
+    crumbEl.replaceChildren(h("b", null, here));
+    return;
+  }
   crumbEl.replaceChildren(
-    h("span", null, "工作台"),
+    h("span", null, "装配"),
     h("span.sep", null, "›"),
     h("b", null, sc ? `${here} · ${sc.nm}` : here)
   );
@@ -197,6 +216,7 @@ function commands() {
   const list = [
     { grp: "页面", nm: "工作台", ico: "shell", run: () => go("home") },
     { grp: "页面", nm: "场景", ico: "layers", run: () => go("scenes") },
+    { grp: "页面", nm: "模块制作", ico: "box", run: () => go("maker") },
     { grp: "页面", nm: "草稿箱", ico: "clock", run: () => go("drafts") },
     { grp: "动作", nm: "切换深浅色", ico: "theme", run: cycleTheme },
     { grp: "动作", nm: "收起 / 展开侧栏", ico: "sidebar", run: () => set({ sidebar: !S.sidebar }) },

@@ -60,6 +60,14 @@
   .stat{font-size:11.5px;color:var(--muted);background:var(--bg);border:1px solid var(--line);
     border-radius:999px;padding:3px 10px;white-space:nowrap}
   .stat b{color:var(--ink-2);font-weight:650;font-variant-numeric:tabular-nums}
+  /* 嵌进装配台的「模块制作」时，这一页不再是独立门户：品牌、跳转、「装上去」的底栏
+     跟外面那层重复，收掉；只留切换数据源、搜索和统计 —— 它们是这一页自己的信息。 */
+  body.embed header{height:46px;padding:0 14px;gap:8px}
+  body.embed header .brand,body.embed header .jump{display:none}
+  body.embed header .search{max-width:none}
+  body.embed[data-tab="plugins"] footer{display:none}
+  body.embed .list{width:322px}
+  @media (max-width:1180px){body.embed .list{width:288px}}
 
   main{flex:1;display:flex;min-height:0}
   .list{width:352px;flex:none;overflow:auto;padding:10px;display:flex;flex-direction:column;gap:6px;
@@ -275,6 +283,13 @@ const SHOTS = JSON.parse(document.getElementById('shots').textContent);
 const OFFICIAL = JSON.parse(document.getElementById('official').textContent);
 const ENTRIES = Object.fromEntries(CAT.entries.map(e=>[e.id,e]));
 const ORIGINS = Object.fromEntries((CAT.origins||[]).map(o=>[o.id,o]));
+/* 被装配台嵌进「模块制作」时，body 上带 embed。它不改变这一页能做什么，
+   只改变它摆出来的样子：独立门户才需要的东西（品牌、跳转、安装底栏）收起来。 */
+const EMBED = document.body.classList.contains('embed');
+if (EMBED) {
+  const b = document.querySelector('.tabs [data-tab="plugins"]');
+  if (b) b.textContent = '本机模块';
+}
 (function paintOriginVars(){                       // 和画布页同一套来源色
   const light=(CAT.origins||[]).map(o=>'--o-'+o.id+':'+(o.color||'#888')).join(';');
   const dark =(CAT.origins||[]).map(o=>'--o-'+o.id+':'+(o.color_dark||o.color||'#888')).join(';');
@@ -381,9 +396,21 @@ const GRP_CN = {tool:'工具', plugin:'插件', other:'其他', third:'第三方
 /* 列表第三行：本机条目说「归哪一档 + 什么端口」，比列内部枚举值（refined · other）有用 */
 function kwOf(p){
   if(!p.local) return (p.keywords||[]).join(' · ');
-  if(p.kind==='refined') return [p.shape==='desktop'?'桌面应用':(p.shape||''), p.port?(':'+p.port):'无端口'].filter(Boolean).join(' · ');
-  if(p.kind==='existing') return ['跨机', String(p.url||'').replace(/^https?:\/\//,'')].filter(Boolean).join(' · ');
-  return [GRP_CN[p.group]||p.group||'', p.port?(':'+p.port):''].filter(Boolean).join(' · ');
+  /* 第三行只说事实：跑没跑、地址在哪。名字后面的徽章已经说了「炼化 / 自建」，
+     这里再写一遍「桌面应用 · 无端口」只是把同一件事说两遍。 */
+  const run = p.live ? '运行中' : '未运行';
+  if(p.kind==='refined')
+    return [run, p.shape==='desktop' ? '桌面应用' : (p.port ? ':'+p.port : '无端口')].join(' · ');
+  if(p.kind==='existing')
+    return [run, '跨机 '+String(p.url||'').replace(/^https?:\/\//,'')].filter(Boolean).join(' · ');
+  return [run, GRP_CN[p.group]||p.group||'', p.port?(':'+p.port):''].filter(Boolean).join(' · ');
+}
+/* 本机条目的第二行：一段能读的话，不是一句操作说明。
+   有上游整理稿就用它的 tagline；没有才退回中台给的备注。 */
+function subOf(p){
+  if(!p.local) return p.summary || '';
+  const t = (p.about && p.about.tagline) || p.summary || '';
+  return t.length > 54 ? t.slice(0,52)+'…' : t;
 }
 const kindBadge = k => '<span class="badge '+esc(k)+'">'+esc(kindCN(k))+'</span>';
 const isBI = e => !!e && e.kind==='builtin';
@@ -393,12 +420,23 @@ function renderStats(){
   const mods = CAT.entries.reduce((n,e)=>n+e.modules.length,0);
   const bi = CAT.entries.filter(isBI).length;
   const dl = CAT.entries.length - bi;
-  $('#stats').innerHTML =
-    '<div class="stat">'+(REG.plugins[0]&&REG.plugins[0].local?'本机':'商店')+' <b>'+REG.plugins.length+'</b></div>' +
-    '<div class="stat">可下载 <b>'+dl+'</b></div>' +
-    '<div class="stat" title="随中台一起装上，不单独下载、不占端口">内置 <b>'+bi+'</b></div>' +
-    '<div class="stat">模块 <b>'+mods+'</b></div>' +
-    '<div class="stat">能力 <b>'+caps+'</b></div>';
+  const local = !!(REG.plugins[0] && REG.plugins[0].local);
+  const live = REG.plugins.filter(p=>p.live).length;
+  /* 独立打开时一行说全；嵌进装配台时只留当前那栏用得上的 —— 顶栏宽度有限，
+     把两栏的数字混在一起摆，读的人还得自己分辨哪个跟自己有关。 */
+  let head;
+  if(local){
+    head = [['本机',REG.plugins.length],['运行',live],['可下载',dl],['内置',bi]];
+  } else {
+    head = [['商店',REG.plugins.length],['可下载',dl],['内置',bi]];
+  }
+  if(EMBED) head = local
+    ? (tab==='plugins' ? head.slice(0,2) : head.slice(2))
+    : [head[0], tab==='plugins' ? ['可下载',dl] : ['内置',bi]];
+  const chips = head.concat([['模块',mods],['能力',caps]]);
+  $('#stats').innerHTML = chips.map(([k,v])=>
+    '<div class="stat" title="'+esc(k==='内置'?'随中台一起装上，不单独下载、不占端口':k)+'">'+
+    esc(k)+' <b>'+v+'</b></div>').join('');
 }
 
 function grp(label, n){
@@ -416,16 +454,20 @@ function itemOfEntry(e, onId){
     '<div class="kw">'+esc(e.modules.map(m=>m.capability).join(' · '))+'</div></div>';
 }
 
+/* 中台给的本机条目名字自带「（炼化）」，紧跟着就是「炼化」徽章：
+   两处说同一件事，还把 322px 宽的一行挤到折行。列表里把后缀去掉。 */
+const nmOf = p => String(p.name||'').replace(/\s*[（(]炼化[）)]\s*$/,'');
+
 function renderList(){
   const list = $('#list');
   if(tab==='plugins'){
     const rows = REG.plugins.filter(p=>!q || match([p.id,p.name,p.summary,(p.keywords||[]).join(' '),(p.aliases||[]).join(' '),p.category||''].join(' '), q));
     list.innerHTML = rows.length ? rows.map(p=>
       '<div class="item '+(selId===p.id?'on':'')+'" data-id="'+p.id+'" tabindex="0">'+
-        '<div class="r1"><span class="nm">'+esc(p.name)+'</span>'+
+        '<div class="r1"><span class="nm">'+esc(nmOf(p))+'</span>'+
         '<span class="ver">'+esc(p.version)+'</span><span class="sp"></span>'+
         '<span class="badge '+esc(p.kind)+'">'+esc(EKIND[p.kind]||p.kind)+'</span></div>'+
-        '<div class="sum">'+esc(p.summary||'')+'</div>'+
+        '<div class="sum">'+esc(subOf(p))+'</div>'+
         (kwOf(p)?'<div class="kw">'+esc(kwOf(p))+'</div>':'')+
       '</div>').join('') : '<div class="empty">没有匹配的插件。</div>';
   } else {
@@ -784,6 +826,7 @@ function renderAll(){
   renderStats(); renderList(); renderFooter();
   const d = $('#detail'), pv = $('#preview');
   document.querySelector('main').dataset.tab = tab;
+  document.body.dataset.tab = tab;   // 嵌进装配台时，底栏只在这一栏（软件目录）出现
   if(tab==='plugins'){
     const p = REG.plugins.find(x=>x.id===selId) || REG.plugins[0];
     pv.innerHTML = p ? renderPreview(p) : '';

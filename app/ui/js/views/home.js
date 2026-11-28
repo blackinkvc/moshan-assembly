@@ -92,39 +92,19 @@ function drafts() {
   );
 }
 
-function twoPaths() {
-  const path = (title, flow, note) =>
-    h(
-      "div.card.card--flat",
-      { style: { padding: "var(--sp-4)" } },
-      h("div.t-13.semi", { style: { marginBottom: "6px" } }, title),
-      h("div.t-12.faint.mono", { style: { lineHeight: "1.9" } }, flow),
-      h("div.t-12.faint", { style: { marginTop: "8px", lineHeight: "1.65" } }, note)
-    );
-  return h(
-    "div",
-    { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "var(--sp-3)" } },
-    path("从需求出发", "一句话 → 摊开能力格 → 打勾打包 → 查连通 → 排顺序组装",
-      "无需知道模块名，系统按能力格匹配。"),
-    path("从场景出发", "选场景 → 定形态 → 勾包 → 每格挑实现 → 查连通 → 组装",
-      "知道自己要什么，就少走一步。")
-  );
-}
-
 export function viewHome() {
   return h(
     "div.wrap",
     null,
+    // 右上角不再放「新建装配」：hero 里那个「开始装配」就是它，
+    // 两个同色按钮指向同一页，只会让人先想「它们有什么不一样」。
     pagehd({
       title: "工作台",
       lead: "两种入口通向同一套装配流程。中途可存草稿，返回后从原处继续。",
-      aside: btn("新建装配", { kind: "primary", iconName: "plus", onclick: () => go("scenes") }),
     }),
     hero(),
     facts(),
     secttl("草稿箱", S.drafts.length ? `${S.drafts.length} 份` : "空着"),
-    drafts(),
-    secttl("两种入口"),
-    twoPaths()
+    drafts()
   );
 }
