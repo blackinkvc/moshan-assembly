@@ -70,6 +70,26 @@ fn reveal_data_dir(app: tauri::AppHandle) -> Result<String, String> {
     Ok(dir.to_string_lossy().to_string())
 }
 
+/// 用系统默认浏览器开一个地址。
+/// 场景卡上的「参考实现」要用它：那个东西跑在本机端口上，是另一个进程，
+/// 塞进 WebView 会和装配台抢窗口与状态，交给系统浏览器最干净。
+#[tauri::command]
+fn open_url(url: String) -> Result<(), String> {
+    if !(url.starts_with("http://") || url.starts_with("https://")) {
+        return Err("只允许 http/https 地址".into());
+    }
+    let mut cmd = if cfg!(target_os = "macos") {
+        std::process::Command::new("open")
+    } else if cfg!(target_os = "windows") {
+        let mut c = std::process::Command::new("cmd");
+        c.args(["/C", "start", ""]);
+        c
+    } else {
+        std::process::Command::new("xdg-open")
+    };
+    cmd.arg(url).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
 /// 存文件（打包下载走这里）。
 /// WebView 里 `<a download>` 不可靠——Tauri 的 WebView 拦 blob 下载时是静默的，
 /// 用户点了没反应也看不到错误。所以字节从 Rust 侧落盘，并且把路径回给前端显示。
@@ -567,6 +587,7 @@ pub fn run() {
             store_write,
             app_info,
             reveal_data_dir,
+            open_url,
             save_file,
             maker_html,
             maker_push,

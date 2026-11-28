@@ -11,7 +11,7 @@ import { check, cellName } from "../lib/wire.js";
 import { packFiles, installNotes, minMods } from "../lib/pack.js";
 import { hubEst, hrsTxt, tkTxt, costTxt, costOf, rateOf, HAND } from "../lib/estimate.js";
 import { sizeTxt } from "../lib/zip.js";
-import { saveFile } from "../lib/bridge.js";
+import { saveFile, openUrl } from "../lib/bridge.js";
 import { openExportMd } from "../lib/exportMd.js";
 import { S, set } from "../store.js";
 import { go } from "../router.js";
@@ -73,6 +73,21 @@ export function viewPack() {
       }。均为纯文本，无安装脚本，解压后即为文件夹。`,
       right: h("span.badge.ok", null, pack.sizeTxt),
     }),
+
+    /* 这个场景已经有一份装好的样板时，直接给入口——比「照着清单重装一遍」实在 */
+    sc && sc.ref
+      ? h(
+          "div.refbar",
+          null,
+          h("b", null, `这套东西已经装好一份：${sc.ref.nm}`),
+          h("span", null, `它就是这个场景的样板，不联网、不用 API Key，跑在本机 ${sc.ref.port} 端口。`),
+          h(
+            "button.btn.btn--sm.btn--primary",
+            { onclick: () => openUrl(`http://127.0.0.1:${sc.ref.port}/`) },
+            "打开看看"
+          )
+        )
+      : null,
 
     /* ① 包里有什么 */
     secttl("① 包内文件", `${pack.files.length} 个文件 · 解压约 ${pack.sizeTxt} · ${effMods} 个模块`),

@@ -184,3 +184,19 @@ export async function repoSync(push = true, message = "") {
     return { ok: false, error: String((e && e.message) || e) };
   }
 }
+
+/** 用系统默认浏览器开一个地址。
+    WebView 不处理 window.open 的外链（会开成空白或什么都不做），所以桌面版走 Rust 的 open_url；
+    浏览器预览下退回 window.open，行为一样。 */
+export async function openUrl(url) {
+  if (isTauri) {
+    try {
+      await invoke("open_url", { url });
+      return true;
+    } catch (e) {
+      console.warn("open_url failed, falling back", e);
+    }
+  }
+  window.open(url, "_blank", "noopener");
+  return true;
+}

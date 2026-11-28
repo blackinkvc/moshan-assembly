@@ -1,5 +1,5 @@
 // views/scenes.js —— 场景选择。
-// 18 个场景平铺难以查找，顶部索引因此做成筛选而非锚点跳转；
+// 场景多了以后平铺难以查找，顶部索引因此做成筛选而非锚点跳转；
 // 筛选后保留一行「查看全部」，否则会被误认为其余场景不存在。
 
 import { h } from "../lib/dom.js";
@@ -7,6 +7,7 @@ import { icon } from "../icons.js";
 import { pagehd, badge } from "../components.js";
 import { SCENES, SCAT, PACKS } from "../../data/catalog.js";
 import { newHub } from "../lib/hub.js";
+import { openUrl } from "../lib/bridge.js";
 import { go } from "../router.js";
 import { set } from "../store.js";
 
@@ -14,6 +15,36 @@ const pkName = (id) => (PACKS.find((p) => p.id === id) || {}).nm || id;
 
 /** 记住上次选择的分类，返回时停在原处 */
 let lastCat = "all";
+
+/** 参考实现：这个场景已经有一份装好的东西在跑（本机进程，不是网页）。
+    点它去看真身，别顺手把场景也选了——所以两处都 stopPropagation。 */
+function openRef(sc) {
+  if (!sc.ref) return;
+  openUrl(`http://127.0.0.1:${sc.ref.port}/`);
+}
+
+function refRow(sc) {
+  return h(
+    "span.sref",
+    {
+      role: "link",
+      tabindex: "0",
+      title: `${sc.ref.nm} 跑在本机 ${sc.ref.port} 端口，点开看它长什么样`,
+      onclick: (e) => {
+        e.stopPropagation();
+        openRef(sc);
+      },
+      onkeydown: (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          e.stopPropagation();
+          openRef(sc);
+        }
+      },
+    },
+    `参考实现 · ${sc.ref.nm}`
+  );
+}
 
 function scCard(sc) {
   const packs = (sc.packs || []).slice(0, 3).map(pkName);
@@ -41,7 +72,8 @@ function scCard(sc) {
       null,
       packs.map((n) => h("span.pk", null, n)),
       more > 0 ? h("span.pk", null, `+${more}`) : null
-    )
+    ),
+    sc.ref ? refRow(sc) : null
   );
 }
 
