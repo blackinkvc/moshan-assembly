@@ -23,24 +23,25 @@ const MOSHAN = "http://127.0.0.1:8325"; // 中台的地址：相对路径按它�
 
 const bdg = originBadge;
 
-/** 能不能用 iframe 直接开。不行的几种：
-    中台自己的面板（相对路径，响应头带 DENY 和 frame-ancestors 'none'）、
-    桌面应用（没有网页界面）、指向胶水 8790/a/ 的「窗口」入口（那条路由不存在）。 */
+/** 能不能用 iframe 直接开。
+    判据只有两条：地址是 http(s) 的绝对地址、并且现在真的在跑。
+    · 相对路径（`/dash?v=…`）是中台自己的面板 —— 中台只让自己嵌自己
+      （X-Frame-Options: DENY），嵌不进来；
+    · 没在跑就不嵌 —— 胶水那几条 `127.0.0.1:8790/a/<id>` 的页是它按运行中的
+      窗口现开的，没跑时那条路由是 404，嵌进去只是一张错误页。
+    早先还按 `shape === "desktop"` 把它们挡在外面（当时实测 404），其实那是
+    「没在跑」造成的；跑起来之后它跟普通网页一样能嵌，响应头里也没有 XFO。 */
 function liveUrl(it) {
   const u = String((it && it.url) || "").trim();
   if (!/^https?:\/\//i.test(u)) return "";
-  if (it.shape === "desktop") return "";
-  if (/^https?:\/\/(127\.0\.0\.1|localhost):8790\/a\//.test(u)) return "";
+  if (!it.live) return "";
   return u;
 }
 
-/** 「打开」用哪个地址：相对路径补上中台。
-    桌面应用登记的那条 `8790/a/<id>` 是空壳（胶水服务没有这条路由），
-    给它一个能点的按钮就等于给一个 404，不如不给。 */
+/** 「打开」用哪个地址：相对路径补上中台。桌面应用没有网页可开，返回空。 */
 function openUrlOf(it) {
   const u = String((it && it.url) || "").trim();
   if (!u) return "";
-  if (/^https?:\/\/(127\.0\.0\.1|localhost):8790\/a\//.test(u)) return "";
   if (it.shape === "desktop") return "";
   return u.startsWith("/") ? MOSHAN + u : u;
 }
@@ -129,12 +130,13 @@ export function viewToolbox() {
 
     // 开不了：给一张本机上回拍的画面，再给一个「打开」
     const shot = shotOf(p.id);
-    const why =
-      p.shape === "desktop"
-        ? "这是桌面应用，没有网页界面，嵌不进来。"
-        : String(p.url || "").startsWith("/")
-        ? "它渲染在中台里，中台只让自己嵌自己（X-Frame-Options: DENY），装配台嵌不了。"
-        : "它没有可打开的地址。";
+    const why = !String(p.url || "").trim()
+      ? "它没有可打开的地址。"
+      : String(p.url || "").startsWith("/")
+      ? "它渲染在中台里，中台只让自己嵌自己（X-Frame-Options: DENY），装配台嵌不了。"
+      : p.live
+      ? "它正在跑，但这里只能给你上一张画面。"
+      : "它没在跑，所以这里没有实时画面。";
 
     return [
       bar,
