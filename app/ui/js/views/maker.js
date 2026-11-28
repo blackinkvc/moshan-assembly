@@ -3,17 +3,20 @@
 // 为什么是嵌一页而不是重写一遍：market.html 那份页面已经是三栏（列表 / 预览 / 说明）、
 // 数据内嵌、离线能开、205 KB 一个文件。重写等于把同一套逻辑维护两遍，改一处漏一处。
 // 装配台这边只管三件事：把页面取过来、撑满视口、给它两个动作 ——
-//   · 回灌：让 moshan-plugin 重扫一遍本机，换掉嵌在里面那份旧快照；
-//   · 推送：把选中的这一条推成中台侧栏的一行（走中台自己的 /api/apps/add）。
+//   · 重扫本机：让 moshan-plugin 重读一遍本机装着的模块，换掉嵌在里面那份旧快照；
+//   · 挂到中台：把选中的这一条写成中台侧栏的一行（走中台自己的 /api/apps/add）。
 //
-// 页面用 srcdoc 而不是 iframe src：回灌后是「刚生成的新 HTML」，它没有落成一个
+// 注意这两个都不是「推送 / 回灌」：推 GitHub、推完再让本机与线上对齐，是另一条链路，
+// 现在没接。别把按钮叫成它没做的事 —— 上一版就是在这儿把「重扫」写成了「回灌」。
+//
+// 页面用 srcdoc 而不是 iframe src：重扫后是「刚生成的新 HTML」，它没有落成一个
 // 能被 WebView 直接访问的路径（打包后 ui/ 是内嵌进二进制的，写不进去）。
 
 import { h } from "../lib/dom.js";
 import { btn, pagehd, toast } from "../components.js";
 import { makerHtml, makerPush, isTauri } from "../lib/bridge.js";
 
-let cache = null; // { html, stats, reg } —— 切页不重取，点「回灌」才刷新
+let cache = null; // { html, stats, reg } —— 切页不重取，点「重扫本机」才刷新
 
 export function viewMaker() {
   const frame = h("iframe.mk-frame", {
@@ -44,7 +47,7 @@ export function viewMaker() {
   };
 
   const load = async (refresh) => {
-    say.replaceChildren(h("span", null, refresh ? "回灌中：重扫本机…" : "正在读本机…"));
+    say.replaceChildren(h("span", null, refresh ? "重扫中：读本机装着的模块…" : "正在读本机…"));
     let data;
     try {
       data = await makerHtml(refresh);
@@ -53,7 +56,7 @@ export function viewMaker() {
     }
     paint(data);
     if (refresh) {
-      toast(data && data.html ? "回灌完成：" + ((data.stats && data.stats.total) || "?") + " 条" : "回灌失败，还在看旧那份", 2400);
+      toast(data && data.html ? "重扫完成：" + ((data.stats && data.stats.total) || "?") + " 条" : "重扫失败，还在看旧那份", 2400);
     }
   };
 
@@ -75,8 +78,8 @@ export function viewMaker() {
     const url = it && (it.url || (it.port ? "http://127.0.0.1:" + it.port + "/" : ""));
     if (!url) return toast("这条没有能推的地址（它只能在本机点开）", 2600);
     const r = await makerPush(it.name, url);
-    if (r && r.ok) toast("已推到中台侧栏：" + it.name, 2600);
-    else toast("没推成：" + ((r && r.error) || "未知原因"), 3000);
+    if (r && r.ok) toast("已挂到中台侧栏：" + it.name, 2600);
+    else toast("没挂上：" + ((r && r.error) || "未知原因"), 3000);
   };
 
   const bar = h(
@@ -84,18 +87,18 @@ export function viewMaker() {
     null,
     say,
     h("span.mk-sp"),
-    btn("推送选中", {
+    btn("挂到中台", {
       kind: "primary",
       size: "sm",
-      iconName: "export",
-      tip: isTauri ? "把选中的这一条加成中台侧栏的一行" : "浏览器预览下推不了，用桌面版",
+      iconName: "plug",
+      tip: isTauri ? "把选中的这一条写成中台侧栏的一行，回中台点一下就能开" : "浏览器预览下加不了，用桌面版",
       onclick: push,
     }),
-    btn("回灌本机", {
+    btn("重扫本机", {
       kind: "ghost",
       size: "sm",
-      iconName: "spark",
-      tip: "重扫本机装着的模块，换掉这一页的旧快照",
+      iconName: "scan",
+      tip: "重新读一遍本机装着的模块（中台清单、glue 账本、端口探活），只读不动文件",
       onclick: () => load(true),
     })
   );
@@ -114,8 +117,8 @@ export function viewMaker() {
     pagehd({
       title: "模块制作",
       lead:
-        "左边是本机真实装着的模块（炼化来的、自己写的、只登记的），中间是它现在的画面，右边是它从哪来、怎么用。" +
-        "装配台只给这一页一个入口和两个动作：回灌本机、把选中的推回中台。",
+        "左边是本机真实装着的模块（炼化来的、自己写的、只登记的），中间是它现在的画面，右边是它从哪来、谁做的。" +
+        "这里只做两件事：重扫本机、把选中的挂到中台侧栏。推 GitHub 不在这页。",
     }),
     bar,
     frame

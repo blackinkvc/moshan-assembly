@@ -59,10 +59,13 @@ app/
 
 | 动作 | 命令 | 干什么 |
 |---|---|---|
-| 回灌本机 | `maker_html(refresh=true)` | 跑 `moshan-plug local` + `pages` 重扫本机（中台 `/api/apps`、`_插件/*/.glue.json`、端口探活），换掉页面里那份快照 |
-| 推送选中 | `maker_push(name, url)` | 走中台自己的 `POST /api/apps/add`，把选中的这条加成侧栏的一行 |
+| 重扫本机 | `maker_html(refresh=true)` | 跑 `moshan-plug local` + `pages` 重读本机（中台 `/api/apps`、`_插件/*/.glue.json`、端口探活），换掉页面里那份快照；只读，不动文件 |
+| 挂到中台 | `maker_push(name, url)` | 走中台自己的 `POST /api/apps/add`，把选中的这条写成侧栏的一行 |
 
-页面用 `srcdoc` 送进 iframe，不是 `src`：回灌后那份是刚生成的，没有落成 WebView
+这两个都不是「推送 / 回灌」：推 GitHub、以及推完让本机与线上保持一致，是另一条链路，
+这一页没接。按钮名按它实际做的事写，别叫成它没做的事。
+
+页面用 `srcdoc` 送进 iframe，不是 `src`：重扫后那份是刚生成的，没有落成 WebView
 能访问的路径（打包后 `ui/` 是内嵌进二进制的，写不进去）。
 
 **为什么调 python 而不是在 Rust 里重写扫描**：那边的规则（什么算炼化、端口怎么探活、
