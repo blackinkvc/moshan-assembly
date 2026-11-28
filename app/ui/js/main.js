@@ -25,10 +25,14 @@ import { viewDrafts } from "./views/drafts.js";
 import { viewTrial } from "./views/trial.js";
 import { viewPack } from "./views/pack.js";
 import { viewWip } from "./views/wip.js";
+import { viewMaker } from "./views/maker.js";
 
 const NAV = [
   { id: "home", nm: "工作台", ico: "shell" },
   { id: "scenes", nm: "场景", ico: "layers" },
+  // 模块制作排在装配流程旁边而不是流程里：它是「手头有什么」，
+  // 跟「这次要做成什么」是两件事，混进步骤条会让人以为必须先走一遍。
+  { id: "maker", nm: "模块制作", ico: "box" },
   { id: "drafts", nm: "草稿箱", ico: "clock" },
 ];
 
@@ -46,6 +50,7 @@ const CRUMB = {
   done: "交付",
   trial: "试用",
   pack: "打包",
+  maker: "模块制作",
 };
 
 let viewEl, crumbEl, navEl, themeBtn;
@@ -442,6 +447,7 @@ async function boot() {
   register("trial", viewTrial);
   register("pack", viewPack);
   register("drafts", viewDrafts);
+  register("maker", viewMaker);
   start(viewEl, viewWip);
 
   // 侧栏折叠要重画外壳的 grid 标记

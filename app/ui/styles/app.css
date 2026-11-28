@@ -2710,3 +2710,18 @@ html[data-theme="dark"] .mchip {
 .esg span { font-size: var(--fs-11); color: var(--ink-3); }
 .esg b { font-size: var(--fs-18); font-weight: var(--fw-semi); font-variant-numeric: tabular-nums; }
 .esg i { font-size: var(--fs-11); font-style: normal; color: var(--ink-4); }
+
+/* ══ 模块制作 ═════════════════════════════════════════════════
+   这一页自己做主：里面那份页面自带三栏与全部样式，外壳只负责
+   把它撑满、别让它缩成一个小方块。所以这里放弃 wrap 的 820px 上限。 */
+.maker { max-width: none; height: 100%; display: flex; flex-direction: column; padding-bottom: var(--sp-4); }
+.mk-bar { display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-1) 0 var(--sp-3); flex-wrap: wrap; }
+.mk-say { font-size: var(--fs-12); color: var(--ink-3); display: flex; align-items: center; gap: 2px; flex-wrap: wrap; }
+.mk-say b { color: var(--ink); font-weight: var(--fw-medium); }
+.mk-warn { color: var(--clay-ink); }
+.mk-sp { flex: 1; }
+.mk-frame {
+  flex: 1; display: block; width: 100%;
+  height: calc(100vh - 248px); min-height: 420px;
+  border: 1px solid var(--line); border-radius: var(--r-lg); background: #fff;
+}

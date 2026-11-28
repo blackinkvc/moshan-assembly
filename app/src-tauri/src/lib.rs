@@ -4,8 +4,10 @@
 // 业务与界面全在前端，壳不掺和。
 
 use serde::Serialize;
+use serde_json::json;
 use std::fs;
 use std::path::PathBuf;
+use std::process::Command;
 use tauri::menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder};
 use tauri::{Emitter, Manager};
 
@@ -108,8 +110,117 @@ fn save_file(app: tauri::AppHandle, name: String, bytes: Vec<u8>) -> Result<Stri
     Ok(path.to_string_lossy().to_string())
 }
 
-fn build_menu(app: &tauri::AppHandle) -> tauri::Result<()> {
-    let mk = |id: &str, text: &str, acc: Option<&str>| -> tauri::Result<tauri::menu::MenuItem<tauri::Wry>> {
+/* ══ 模块制作 ══════════════════════════════════════════════════
+
+   这一页的正文不在这里写：它是 moshan-plugin 那个工程构建出来的一份自包含
+   HTML（列表 / 预览 / 说明都在里面，205 KB 一个文件）。壳只负责两件事 ——
+   把最新那份取出来，以及「回灌」时让它重扫一遍本机。
+
+   为什么调 python 而不是在 Rust 里重写一遍扫描：那边的规则（什么算炼化、
+   端口怎么探活、窗口帧地址从哪来）跟中台、跟胶水是一致的，抄一份必然漂。 */
+
+fn plugin_root() -> PathBuf {
+    std::env::var("MOSHAN_PLUGIN_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| PathBuf::from("/Volumes/AI仓库/moshan-plugin"))
+}
+
+fn run_py(root: &PathBuf, args: &[&str]) -> Result<(), String> {
+    let out = Command::new("python3")
+        .args(args)
+        .current_dir(root)
+        .env("PYTHONPATH", "src")
+        .output()
+        .map_err(|e| format!("跑不起来 python3：{e}"))?;
+    if !out.status.success() {
+        let raw = String::from_utf8_lossy(&out.stderr).to_string();
+        let last = raw.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("未知错误");
+        return Err(last.trim().to_string());
+    }
+    Ok(())
+}
+
+fn maker_stats(root: &PathBuf) -> serde_json::Value {
+    let p = root.join("registry/local.json");
+    let Ok(raw) = fs::read_to_string(p) else {
+        return json!({});
+    };
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) else {
+        return json!({});
+    };
+    let empty = Vec::new();
+    let ps = v.get("plugins").and_then(|x| x.as_array()).unwrap_or(&empty);
+    let count = |k: &str| {
+        ps.iter()
+            .filter(|p| p.get("kind").and_then(|x| x.as_str()) == Some(k))
+            .count()
+    };
+    let live = ps
+        .iter()
+        .filter(|p| p.get("live").and_then(|x| x.as_bool()) == Some(true))
+        .count();
+    // 2026-11-28T16:15:03+08:00 → 16:15。切片用 get，别让脏数据把命令 panic 掉。
+    let stamp = v.get("updated_at").and_then(|x| x.as_str()).unwrap_or("");
+    let at = stamp.get(11..16).unwrap_or("");
+    json!({
+        "total": ps.len(),
+        "refined": count("refined"),
+        "self": count("self"),
+        "existing": count("existing"),
+        "live": live,
+        "at": at,
+    })
+}
+
+#[tauri::command]
+fn maker_html(refresh: bool) -> Result<serde_json::Value, String> {
+    let root = plugin_root();
+    let mut note = String::new();
+    if refresh {
+        let done = run_py(&root, &["-m", "moshan_plugin", "local", "--out", "registry/local.json"])
+            .and_then(|_| run_py(&root, &["-m", "moshan_plugin", "pages", "--out", "build/pages"]));
+        if let Err(e) = done {
+            note = format!("重扫失败：{e}");
+        }
+    }
+    let page = root.join("build/pages/market.html");
+    let html = fs::read_to_string(&page)
+        .map_err(|e| format!("读不到 {}：{e}", page.display()))?;
+    Ok(json!({ "html": html, "stats": maker_stats(&root), "note": note }))
+}
+
+fn moshan_token() -> Option<String> {
+    let home = std::env::var("HOME").ok()?;
+    let p = PathBuf::from(home).join("Library/Application Support/Moshan/config.json");
+    let v: serde_json::Value = serde_json::from_str(&fs::read_to_string(p).ok()?).ok()?;
+    v.get("token").and_then(|x| x.as_str()).map(|s| s.to_string())
+}
+
+/// 推送：把一条现成的入口推到墨山中台侧栏（走中台自己的 /api/apps/add）。
+///
+/// 为什么不是「把整份方案推过去」：中台那个接口收的是一条启动器文本
+/// （路径或网址），它只负责让侧栏多一个能点的东西；「按方案装」还没这个口子。
+/// 推一条、能点开，是现在真的能成立的语义。
+#[tauri::command]
+fn maker_push(name: String, url: String) -> Result<serde_json::Value, String> {
+    let tok = moshan_token().ok_or("找不到墨山的 token（Application Support/Moshan/config.json）")?;
+    let body = json!({ "text": url, "name": name }).to_string();
+    let hdr = format!("x-token: {tok}");
+    let out = Command::new("curl")
+        .args([
+            "-s", "-m", "8", "-X", "POST",
+            "-H", &hdr,
+            "-H", "content-type: application/json",
+            "-d", &body,
+            "http://127.0.0.1:8325/api/apps/add",
+        ])
+        .output()
+        .map_err(|e| format!("调不动 curl：{e}"))?;
+    let txt = String::from_utf8_lossy(&out.stdout).to_string();
+    Ok(serde_json::from_str(&txt).unwrap_or(json!({ "ok": false, "error": txt })))
+}
+
+fn build_menu(app: &tauri::AppHandle) -> tauri::Result<()> {    let mk = |id: &str, text: &str, acc: Option<&str>| -> tauri::Result<tauri::menu::MenuItem<tauri::Wry>> {
         let mut b = MenuItemBuilder::with_id(id, text);
         if let Some(a) = acc {
             b = b.accelerator(a);
@@ -188,6 +299,16 @@ pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
             build_menu(app.handle())?;
+            // MOSHAN_ROUTE=maker 启动就停在那页：调试某一页时不用每次手工点过去
+            if let Ok(r) = std::env::var("MOSHAN_ROUTE") {
+                let h = app.handle().clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(800));
+                    if let Some(w) = h.get_webview_window("main") {
+                        let _ = w.eval(&format!("location.hash = '#/{}'", r));
+                    }
+                });
+            }
             Ok(())
         })
         .on_menu_event(|app, event| {
@@ -200,8 +321,26 @@ pub fn run() {
             store_write,
             app_info,
             reveal_data_dir,
-            save_file
+            save_file,
+            maker_html,
+            maker_push
         ])
         .run(tauri::generate_context!())
         .expect("墨山装配台启动失败");
+}
+
+/* 壳里唯一能测的东西：模块制作那两步（取页面、数条目）不依赖窗口，
+   所以可以在 cargo test 里真跑一遍。推送要联网、要凭据，不在测试里碰。 */
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn maker_page_is_readable() {
+        let v = maker_html(false).expect("读不到 modules 页");
+        let html = v["html"].as_str().unwrap_or("");
+        assert!(html.len() > 10_000, "页面太小，像是空的：{} 字节", html.len());
+        assert!(html.contains("id=\"registry\""), "页面里没有内嵌 registry");
+        assert!(v["stats"]["total"].as_u64().unwrap_or(0) > 0, "一条都没数出来");
+    }
 }

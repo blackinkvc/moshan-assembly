@@ -100,3 +100,62 @@ export function onMenu(cb) {
   ev.listen("menu", (e) => cb(e.payload)).then((fn) => (unlisten = fn));
   return () => unlisten && unlisten();
 }
+
+/* ── 模块制作 ────────────────────────────────────────────────
+   这一页的内容是一份自包含 HTML（列表/预览/说明都在里面）。
+   为什么整页传过来而不是 iframe src：回灌之后那份是刚生成的，
+   没有落成 WebView 能直接访问的路径（打包后 ui/ 是嵌进二进制的）。 */
+
+/** 从页面里那把内嵌的 registry 里读出「有多少条、哪几条活着、各自的地址」。
+    推送要按 id 找到 url，所以顺手把整张表带出来，不另开一次请求。 */
+function digest(html) {
+  const m = html.match(/<script id="registry" type="application\/json">([\s\S]*?)<\/script>/);
+  if (!m) return { stats: {}, reg: {} };
+  try {
+    const ps = JSON.parse(m[1]).plugins || [];
+    const reg = {};
+    for (const p of ps) reg[p.id] = { name: p.name, url: p.url || "", port: p.port || null };
+    return {
+      reg,
+      stats: {
+        total: ps.length,
+        refined: ps.filter((p) => p.kind === "refined").length,
+        self: ps.filter((p) => p.kind === "self").length,
+        live: ps.filter((p) => p.live).length,
+      },
+    };
+  } catch {
+    return { stats: {}, reg: {} };
+  }
+}
+
+export async function makerHtml(refresh = false) {
+  if (isTauri) {
+    try {
+      const r = await invoke("maker_html", { refresh });
+      if (r && r.html) Object.assign(r, digest(r.html));
+      return r;
+    } catch (e) {
+      return { html: "", note: String((e && e.message) || e) };
+    }
+  }
+  try {
+    const r = await fetch("vendor/maker.html", { cache: "no-store" });
+    if (!r.ok) return { html: "", note: `取不到 vendor/maker.html（${r.status}）` };
+    const html = await r.text();
+    return Object.assign({ html }, digest(html));
+  } catch (e) {
+    return { html: "", note: "浏览器预览下取不到页面：" + e.message };
+  }
+}
+
+/** 推送：把一条现成入口推成中台侧栏的一行（走 /api/apps/add）。
+    桌面版才有：浏览器里没有本地凭据，也没有落盘的路。 */
+export async function makerPush(name, url) {
+  if (!isTauri) return { ok: false, error: "浏览器预览下推不了，用桌面版" };
+  try {
+    return await invoke("maker_push", { name, url });
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e) };
+  }
+}

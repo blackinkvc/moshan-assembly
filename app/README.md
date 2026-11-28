@@ -37,8 +37,9 @@ app/
 │   │   ├── icons.js        ← 24×24 线框图标
 │   │   ├── lib/dom.js      ← h() 渲染助手
 │   │   ├── lib/bridge.js   ← 与 Tauri 的唯一通道（浏览器自动降级）
-│   │   ├── views/          ← 页面
+│   │   ├── views/          ← 页面（maker.js = 模块制作）
 │   │   └── data/           ← catalog.json / catalog.js（数据）
+│   ├── vendor/             ← 嵌进「模块制作」的两份自包含页面（构建产物，别手改）
 │   └── data/
 ├── src-tauri/              ← Rust 壳：窗口、原生菜单、本地状态
 └── tools/gen-catalog.py    ← JSON → ES module 包装
@@ -47,6 +48,38 @@ app/
 **没有打包器。** 前端是浏览器原生 ES modules，Tauri 直接读 `ui/` 目录。
 好处是改一行 CSS 刷新就见效、没有 500 行构建配置；代价是没法用 npm 生态的组件库——
 这套界面本来也不需要。
+
+## 模块制作
+
+侧栏「模块制作」不是重写的一页，它嵌的是 `moshan-plugin` 那个工程构建出来的
+`market.html`（三栏：本机模块列表 / 它现在的画面 / 它的来历）。为什么嵌而不是重写：
+那份页面已经能离线打开、数据内嵌、一个文件 205 KB，重写等于把同一套规则维护两遍。
+
+壳只给两个动作，都在 `src-tauri/src/lib.rs`：
+
+| 动作 | 命令 | 干什么 |
+|---|---|---|
+| 回灌本机 | `maker_html(refresh=true)` | 跑 `moshan-plug local` + `pages` 重扫本机（中台 `/api/apps`、`_插件/*/.glue.json`、端口探活），换掉页面里那份快照 |
+| 推送选中 | `maker_push(name, url)` | 走中台自己的 `POST /api/apps/add`，把选中的这条加成侧栏的一行 |
+
+页面用 `srcdoc` 送进 iframe，不是 `src`：回灌后那份是刚生成的，没有落成 WebView
+能访问的路径（打包后 `ui/` 是内嵌进二进制的，写不进去）。
+
+**为什么调 python 而不是在 Rust 里重写扫描**：那边的规则（什么算炼化、端口怎么探活、
+窗口帧地址从哪来）跟中台、跟胶水是同一套；抄一份，三处就会各说各话。
+
+`ui/vendor/` 里那两份是给浏览器预览用的副本，`moshan-plug pages` 重新生成后要同步：
+
+```bash
+cp "/Volumes/AI仓库/moshan-plugin/build/pages/market.html" app/ui/vendor/maker.html
+cp "/Volumes/AI仓库/moshan-plugin/build/pages/canvas.html" app/ui/vendor/canvas.html
+```
+
+调试某一页可以直接从那一页启动：
+
+```bash
+MOSHAN_ROUTE=maker cargo run     # 打开就停在「模块制作」
+```
 
 ## 数据从哪来
 
