@@ -13,9 +13,11 @@
 // 仓库（推送并回灌）挪去了顶栏：那是这份装配台的源码，跟列表里选中的模块不是一类东西。
 
 import { h } from "../lib/dom.js";
-import { btn, pagehd, toast } from "../components.js";
-import { makerHtml, makerPush } from "../lib/bridge.js";
-import { createNavList } from "./nav-list.js";
+import { btn, pagehd, toast, badge, dot } from "../components.js";
+import { icon } from "../icons.js";
+import { makerHtml, makerPush, openUrl } from "../lib/bridge.js";
+import { createNavList, originBadge } from "./nav-list.js";
+import { createBench } from "./bench.js";
 
 const MOSHAN = "http://127.0.0.1:8325"; // 中台的地址：本机条目的相对路径按它补全
 
@@ -37,8 +39,15 @@ export function viewMaker() {
     sandbox: "allow-same-origin allow-scripts allow-forms allow-popups",
   });
 
+  /* 中间与右栏也交给工作区外壳（views/bench.js）：这一页只有一张签（就是这份市场页），
+     右栏说选中的这一条是什么，底边一条运行状态。 */
+  const bench = createBench({
+    key: "maker",
+    empty: { iconName: "box", title: "模块制作", desc: "这一页就一张台子。" },
+  });
+
   const inlineSlot = h("div.tbx-inline-slot");
-  const bodyEl = h("div.mk-body", null, inlineSlot, frame);
+  const bodyEl = h("div.tbx-body", null, inlineSlot, bench.stageEl, bench.infoEl);
 
   const say = h("span.mk-say", { hidden: true });
 
@@ -61,7 +70,7 @@ export function viewMaker() {
 
   const nav = createNavList({
     onPick: (it, tab) => applyPick(it, tab),
-    onPlace: (inline) => bodyEl.classList.toggle("mk-body--3", inline),
+    onPlace: (inline) => bodyEl.classList.toggle("tbx-body--3", inline),
   });
 
   hookNav = (slot, inline) => nav.mount(slot, inline || inlineSlot);
@@ -115,6 +124,62 @@ export function viewMaker() {
     return u.startsWith("/") ? MOSHAN + u : u;
   };
 
+  /** 右栏：里面选中的那一条是什么。控制权仍在那份市场页手里，这里只是同步显示。
+      里面那份市场页只给 registry（名字/网址/摘要），来源、端口、目录在侧栏那份
+      共用数据里更全 —— 两边的池子都找一遍，别把「未知」印在右栏。 */
+  const richer = (it) => {
+    if (!it) return it;
+    const d = nav.data || {};
+    return (d.plugins || []).find((x) => x.id === it.id) || (d.entries || []).find((x) => x.id === it.id) || it;
+  };
+
+  function paintInfo(tab, it) {
+    it = richer(it);
+    if (!it) {
+      bench.setInfo(h("div.tbx-none", null, tab === "catalog" ? "软件目录里的一条：先看它是什么，装到本机之后中间才会有画面。" : "侧栏选一条，这里是它从哪来。"));
+      return;
+    }
+    const row = (k, v) => h("div.tbx-kv", null, h("span.k", null, k), v ? h("span.v", { title: String(v) }, String(v)) : h("span.v.faint", null, "—"));
+    const a = it.about || {};
+    bench.setInfo(
+      h(
+        "div.tbx-info-in",
+        null,
+        h("div.tbx-info-hd", null, h("h2", null, it.name), h("div.row.gap-2", null, tab === "plugins" ? originBadge(it.origin) : badge("目录", "plain"), it.version && it.version !== "—" ? h("span.mono.t-12.faint", null, "v" + it.version) : null)),
+        a.tagline || it.summary ? h("p.tbx-lead", null, a.tagline || it.summary) : null,
+        h(
+          "div.tbx-sec",
+          null,
+          h("div.tbx-sec-t", null, "这一条"),
+          h(
+            "div.tbx-src",
+            null,
+            row("来源", it.source_url || it.repo || ""),
+            row("端口", it.port || ""),
+            row("清单", it.manifest || ""),
+            row("目录", it.dir || "")
+          )
+        ),
+        it.source_url ? btn("上游仓库", { size: "sm", kind: "ghost", iconName: "export", onclick: () => openUrl(it.source_url) }) : null
+      )
+    );
+  }
+
+  function paintStatus(tab, it) {
+    it = richer(it);
+    if (!it) {
+      bench.setStatus([h("span", null, "还没有选中"), h("span.faint", null, "侧栏点一条")]);
+      return;
+    }
+    bench.setStatus([
+      dot(it.live ? "moss" : "", !!it.live),
+      h("span", null, it.live ? "运行中" : "没在跑"),
+      it.port ? h("span.mono", null, ":" + it.port) : null,
+      h("span.faint", null, tab === "catalog" ? "目录里的条目，还没装到本机" : "这一条挂到中台之后，工作台里能直接用"),
+      h("span.mono.tbx-status-url", null, "模块制作 · 本机仓库"),
+    ]);
+  }
+
   /* 按钮能不能按，取决于里面选了什么。不能按时把原因写在提示里，
      而不是按下去再弹一句「没有地址」—— 那是把问题推给用户去猜。 */
   const syncPick = () => {
@@ -126,6 +191,8 @@ export function viewMaker() {
     else if (!url) why = "这一条没有可以挂的地址";
     pickBtn.disabled = !!why;
     pickBtn.dataset.tip = why || "把选中的这一条写成中台侧栏的一行";
+    paintInfo(tab, it);
+    paintStatus(tab, it);
   };
 
   const bind = () => {
@@ -196,19 +263,28 @@ export function viewMaker() {
     else toast("没挂上：" + ((r && r.error) || "未知原因"), 3000);
   };
 
+  bench.place(bodyEl);
+  bench.open({
+    key: "maker:main",
+    title: "模块制作",
+    render: () => frame,
+    onReload: () => load(true),
+  });
+
   // 切页回来时 iframe 是新的，面板得重填；列表也是新实例，得让它自己取一次数
   // （同一份 PAGE 缓存，不会多读一遍文件）。谁先到都行：bind() 里还会再同步一次选中。
   if (cache) paint(cache);
   setTimeout(() => load(false), 0);
 
   return h(
-    "div.wrap.maker",
+    "div.wrap.tbx.maker",
     null,
     pagehd({
       title: "模块制作",
       lead: "本机装着的东西都在侧栏：炼化来的、自己写的、只登记地址的。选一条，中间是它的预览和说明，右边是它从哪个项目来。",
       aside: h("div.row.gap-2", null, say, scanBtn, pickBtn),
     }),
-    bodyEl
+    bodyEl,
+    bench.statusEl
   );
 }

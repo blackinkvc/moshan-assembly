@@ -5,15 +5,15 @@ import { h, MOD } from "./lib/dom.js";
 import { icon } from "./icons.js";
 import { btn, toast, modal, kv, pagehd, emptyState, clearToast } from "./components.js";
 import { S, hydrate, set, subscribe, toggleTheme, applyTheme } from "./store.js";
-import { register, start, go, parse, current } from "./router.js";
+import { register, start, go, parse, current, mountFor } from "./router.js";
 import { isTauri, onMenu, appInfo, revealDataDir } from "./lib/bridge.js";
 import { repoPill } from "./repo.js";
 import { saveDraft } from "./lib/draft.js";
 import { openExportMd } from "./lib/exportMd.js";
 import { SCENES, SCAT } from "../data/catalog.js";
 
-import { viewHome } from "./views/home.js";
-import { viewScenes } from "./views/scenes.js";
+import { viewHome, mountHomeNav } from "./views/home.js";
+import { viewScenes, mountScenesNav } from "./views/scenes.js";
 import { viewStyle } from "./views/style.js";
 import { viewPacks } from "./views/packs.js";
 import { viewPlans } from "./views/plans.js";
@@ -22,13 +22,14 @@ import { viewConfirm } from "./views/confirm.js";
 import { viewBuild } from "./views/build.js";
 import { viewDone } from "./views/done.js";
 import { viewNeed } from "./views/need.js";
-import { viewDrafts } from "./views/drafts.js";
+import { viewDrafts, mountDraftsNav } from "./views/drafts.js";
 import { viewTrial } from "./views/trial.js";
 import { viewPack } from "./views/pack.js";
 import { viewWip } from "./views/wip.js";
 import { viewMaker, mountMakerNav } from "./views/maker.js";
-import { viewPlugins } from "./views/plugins.js";
+import { viewPlugins, mountPluginsNav } from "./views/plugins.js";
 import { viewToolbox, mountToolboxNav } from "./views/toolbox.js";
+import { flowView, mountFlowNav } from "./views/flow.js";
 
 // 侧栏分三组，按「这是什么」而不是按功能多寡排：
 //   装配台      —— 总览，不属于任何一条流程；
@@ -194,21 +195,20 @@ function renderNav() {
 
   items(TAIL);
 
-  /* 工作台把自己那份列表挂到侧栏「工作台」这一项下面（蓝框那块空白）：
-     侧栏里有它的入口，接着就是它的内容，中间那块留给别人的应用。
+  /* 有自己那一列的页（工作台、模块制作、装配的每一步），把树挂到导航下面：
+     侧栏里有它的入口，接着就是它的内容，中间那块留给工作区。
      槽位自己不画东西，页面那边画完交过来；侧栏每次重画都要重交一次 ——
      replaceChildren 会把上回的节点一起摘掉。 */
-  const withList = cur === "toolbox" || cur === "maker";
+  const mount = mountFor(cur);
   let slot = null;
-  if (withList) {
+  if (mount) {
     slot = h("div.nav-slot");
     nodes.push(slot);
   }
 
-  navEl.classList.toggle("nav--fill", withList);
+  navEl.classList.toggle("nav--fill", !!mount);
   navEl.replaceChildren(...nodes);
-  // 两页共用同一份列表、同一个位置：切过去切回来，人还停在刚才那条上
-  if (slot) (cur === "toolbox" ? mountToolboxNav : mountMakerNav)(slot);
+  if (slot) mount(slot);
 }
 
 /* 侧栏是「装配台 / 装配 / 资源」三组，面包屑得跟它说同一件事：
@@ -487,22 +487,24 @@ async function boot() {
   const root = document.getElementById("app");
   buildShell(root);
 
-  register("home", viewHome);
-  register("scenes", viewScenes);
-  register("need", viewNeed);
-  register("style", viewStyle);
-  register("packs", viewPacks);
-  register("plans", viewPlans);
-  register("wire", viewWire);
-  register("confirm", viewConfirm);
-  register("build", viewBuild);
-  register("done", viewDone);
-  register("trial", viewTrial);
-  register("pack", viewPack);
-  register("drafts", viewDrafts);
-  register("maker", viewMaker);
-  register("plugins", viewPlugins);
-  register("toolbox", viewToolbox);
+  register("home", viewHome, mountHomeNav);
+  register("scenes", viewScenes, mountScenesNav);
+  /* 装配这条线：每一步都是「左树 / 中签 / 右说明 / 底进度」同一个壳，
+     树是同一棵（views/flow-rail.js），切步就是切签。 */
+  register("need", flowView("need", viewNeed), mountFlowNav);
+  register("style", flowView("style", viewStyle), mountFlowNav);
+  register("packs", flowView("packs", viewPacks), mountFlowNav);
+  register("plans", flowView("plans", viewPlans), mountFlowNav);
+  register("wire", flowView("wire", viewWire), mountFlowNav);
+  register("confirm", flowView("confirm", viewConfirm), mountFlowNav);
+  register("build", flowView("build", viewBuild), mountFlowNav);
+  register("done", flowView("done", viewDone), mountFlowNav);
+  register("trial", flowView("trial", viewTrial), mountFlowNav);
+  register("pack", flowView("pack", viewPack), mountFlowNav);
+  register("drafts", viewDrafts, mountDraftsNav);
+  register("maker", viewMaker, mountMakerNav);
+  register("plugins", viewPlugins, mountPluginsNav);
+  register("toolbox", viewToolbox, mountToolboxNav);
   start(viewEl, viewWip);
 
   // 侧栏折叠要重画外壳的 grid 标记

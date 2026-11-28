@@ -2,11 +2,21 @@
 // 也让开发时改一行就能直接跳到某页（#/scenes）。
 
 const VIEWS = new Map();
+/* 有些页在侧栏里还有一列自己的树（本机模块、装配步骤）。树跟着页走：
+   register 时一起交进来，切页时由外壳挂到槽位上。 */
+const MOUNTS = new Map();
 let host = null;
 let fallback = null;
 
-export function register(name, fn) {
+export function register(name, fn, mount) {
   VIEWS.set(name, fn);
+  if (mount) MOUNTS.set(name, mount);
+  else MOUNTS.delete(name);
+}
+
+/** 这一页有没有自己的侧栏树；有就返回挂载函数。 */
+export function mountFor(name) {
+  return MOUNTS.get(name) || null;
 }
 
 export function parse() {

@@ -21,6 +21,7 @@ import { btn, pagehd, badge, toast, modal, emptyState, dot } from "../components
 import { icon } from "../icons.js";
 import { openUrl, moshanConn, pluginRun, glueLaunch } from "../lib/bridge.js";
 import { createNavList, originBadge, KIND } from "./nav-list.js";
+import { createBench } from "./bench.js";
 
 /* 中台在本机哪个端口、令牌是什么，进页时问壳要：端口每次起会顺延（8323 起），
    前端写死过 8325，换端口那天起所有面板类条目就都补错了地址。 */
@@ -65,10 +66,8 @@ function openUrlOf(it) {
 /* 侧栏那一列是共用组件（见 nav-list.js）：切到模块制作再回来，
    它是同一份、还停在刚才选中的那条 —— 页面重画不该把人的位置弄丢。 */
 
-/* 中间开着哪几张签。放在模块级：切去模块制作再回来，签还在、内容也还在
-   （iframe 跟着 DOM 一起被摘掉的话就白开一遍了，所以重进页面时按这份清单重建）。 */
-const TABS = { list: [], active: "" };
-
+/* 中间开着哪几张签由 views/bench.js 记着：切去别的页再回来，签还在，
+   但签里的页面要按清单重建 —— 旧 DOM 已经随上一页一起被摘掉了。 */
 let hookNav = null;
 
 export function mountToolboxNav(slot, inline) {
@@ -81,14 +80,9 @@ export function viewToolbox(opts = {}) {
   // 调试和「把某一条发给别人看」都用得上，不用每次从头翻列表。
   const want = (opts && opts.param) || "";
 
-  // 中间这一栏分三层：签条 / 一堆签的面 / 说不出来就空着
-  const tabsEl = h("div.tbx-tabs");
-  const panesEl = h("div.tbx-panes");
-  const statusEl = h("div.tbx-status");
-  const stageEl = h("section.tbx-col.tbx-stage", null, tabsEl, panesEl);
-  const infoEl = h("aside.tbx-col.tbx-info");
+  // 中间这一栏由外壳给：签条 / 一叠签 / 右栏 / 底边状态栏（见 views/bench.js）
   const inlineSlot = h("div.tbx-inline-slot");
-  const bodyEl = h("div.tbx-body", null, inlineSlot, stageEl, infoEl);
+  const bodyEl = h("div.tbx-body", null, inlineSlot);
 
   const say = h("span.tbx-say", { hidden: true });
   const statsEl = h("div.tbx-stats");
@@ -133,200 +127,92 @@ export function viewToolbox(opts = {}) {
      iframe 留在那儿，虫巢思维看到一半跳去看记账，回来还是原处。
      一个签都没开的时候中间空着说一句，不预开 —— 预开等于替人决定他要看什么。 */
 
-  const tabKey = (it, kind) => kind + ":" + it.id;
-  const activeTab = () => TABS.list.find((t) => t.key === TABS.active) || null;
+  const bench = createBench({
+    key: "toolbox",
+    empty: { iconName: "tool", title: "中间空着", desc: "左边挑一条，它就在这儿开一张签。签可以同时开好几张，也可以关。" },
+    onActivate: (t) => {
+      if (t) {
+        const [kind, id] = splitKey(t.key);
+        const tab = kind === "catalog" ? "catalog" : "plugins";
+        if (nav.tab !== tab) nav.setTab(tab);
+        nav.select(id);
+      }
+      paintStatus();
+      paintInfo();
+    },
+  });
+  bodyEl.append(bench.stageEl, bench.infoEl);
+
+  const keyOf = (it, kind) => kind + ":" + it.id;
+  function splitKey(k) {
+    const i = String(k).indexOf(":");
+    return [k.slice(0, i), k.slice(i + 1)];
+  }
+  const activeItem = () => {
+    const t = bench.active();
+    if (!t) return null;
+    const [kind, id] = splitKey(t.key);
+    return { kind, id, it: findIn(id, kind) };
+  };
+
   const poolOf = (kind) =>
     (kind === "catalog" ? (nav.data && nav.data.entries) : (nav.data && nav.data.plugins)) || [];
   const findIn = (id, kind) => poolOf(kind).find((x) => x.id === id) || null;
 
-  /** 一张签的主体：能嵌就嵌它本身（点得动），嵌不了就留白把话说明白。 */
-  function paneFor(t) {
-    const box = h("div.tbx-pane", { "data-key": t.key });
-    if (t.kind === "catalog") box.append(stageCatalog(t.item));
-    else if (liveUrl(t.item)) {
-      box.append(
-        h("iframe.tbx-frame", {
-          title: t.item.name,
-          src: liveUrl(t.item),
-          // 它自己的页面要能跑脚本、能提交表单、能开自己的弹窗；不给同源，
-          // 免得它反过来动装配台这一页
-          sandbox: "allow-scripts allow-forms allow-popups allow-downloads allow-same-origin",
-          referrerpolicy: "no-referrer",
-        })
-      );
-    } else box.append(voidStage(t.item));
-    t.pane = box;
-    return box;
-  }
-
-  function paintTabs() {
-    const chips = TABS.list.map((t) => {
-      const on = t.key === TABS.active;
-      return h(
-        "div.tbx-tab",
-        {
-          role: "tab",
-          tabindex: "0",
-          "aria-selected": String(on),
-          title: (t.item.summary || t.item.name) + "\n双击在新窗口打开",
-          onclick: () => activate(t.key),
-          onkeydown: (e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              activate(t.key);
-            }
-          },
-          ondblclick: () => {
-            const u = openUrlOf(t.item);
-            if (u) openUrl(u);
-          },
-        },
-        dot(t.item.live ? "moss" : "", !!t.item.live),
-        h("b.ellipsis", null, t.item.name),
-        h(
-          "button.tbx-tab-x",
-          {
-            type: "button",
-            title: "关掉这一签",
-            onclick: (e) => {
-              e.stopPropagation();
-              closeTab(t.key);
-            },
-          },
-          icon("x", { size: 11 })
-        )
-      );
-    });
-
-    const t = activeTab();
-    const can = t ? openUrlOf(t.item) : "";
-    // 动作跟着「当前这一签」走，所以放在签条的右端，不占每一签本身的位置
-    const acts = h(
-      "div.tbx-tabs-a",
-      null,
-      t && liveUrl(t.item)
-        ? h(
-            "button.tbx-tab-a",
-            { type: "button", title: "重新载入这一签", onclick: () => reloadActive() },
-            icon("sync", { size: 13 })
-          )
-        : null,
-      can
-        ? h(
-            "button.tbx-tab-a",
-            { type: "button", title: "在新窗口打开", onclick: () => openUrl(can) },
-            icon("export", { size: 13 })
-          )
-        : null,
-      h(
-        "button.tbx-tab-a",
-        {
-          type: "button",
-          title: infoHidden ? "显示右边那栏说明" : "收起右边那栏说明（中间更宽）",
-          onclick: () => toggleInfo(),
-        },
-        icon("sidebar", { size: 13 })
-      )
-    );
-
-    tabsEl.replaceChildren(...chips, ...(TABS.list.length ? [acts] : []));
-    tabsEl.hidden = !TABS.list.length;
-  }
-
-  /** 底下那条状态栏：这一签现在是什么、地址是什么（跟参考的笔记应用一样，全局一条）。 */
-  function paintStatus() {
-    const t = activeTab();
-    if (!t) {
-      statusEl.replaceChildren(
-        h("span", null, "没有打开的签"),
-        h("span.faint", null, "左边点一条，它就在这儿开一张")
-      );
-      return;
-    }
-    const it = t.item;
-    const how = t.kind === "catalog"
-      ? "目录里的一条，还没装到本机"
-      : it.shape === "desktop"
-      ? it.live
-        ? "桌面应用，开着的时候在它自己的窗口里"
-        : "桌面应用，还没打开"
-      : liveUrl(it)
-      ? "可以直接在上面点，跟装配台互不干涉"
-      : it.live
-      ? "它在跑，但没有能嵌进来的页面"
-      : "它没在跑";
-    // 状态栏只放真有的东西：replaceChildren 会把 null 当成文字 "null" 画出来
-    statusEl.replaceChildren(
-      ...[
-        dot(it.live ? "moss" : "", !!it.live),
-        h("span", null, it.live ? "运行中" : "没在跑"),
-        it.port ? h("span.mono", null, ":" + it.port) : null,
-        h("span.faint", null, how),
-        h("span.mono.tbx-status-url", { title: plainUrl(String(it.url || "")) }, plainUrl(String(it.url || ""))),
-      ].filter(Boolean)
-    );
-  }
-
-  function showBlank() {
-    panesEl.replaceChildren(
-      emptyState({ iconName: "tool", title: "中间空着", desc: "左边挑一条，它就在这儿开一张签。签可以同时开好几张，也可以关。" })
-    );
+  /** 一张签的规格：内容、地址、按钮都按「现在这一份数据」现算。 */
+  function specOf(it, kind) {
+    return {
+      key: keyOf(it, kind),
+      title: it.name,
+      live: kind === "plugins" && !!it.live,
+      url: kind === "plugins" ? openUrlOf(it) : "",
+      render: () => (kind === "catalog" ? stageCatalog(it) : stagePlugin(it)),
+      onReload: () => reloadActive(),
+    };
   }
 
   function openTab(it, kind) {
-    const key = tabKey(it, kind);
-    const had = TABS.list.find((t) => t.key === key);
-    if (had) {
-      had.item = it;
-      activate(key);
-      return;
-    }
-    TABS.list.push({ key, kind, id: it.id, item: it, pane: null });
-    activate(key);
+    bench.open(specOf(it, kind));
   }
 
-  function activate(key) {
-    const t = TABS.list.find((x) => x.key === key);
-    if (!t) return;
-    TABS.active = key;
-    // 空态跟签不能同时在场：先把它摘掉，再挂这一签
-    panesEl.querySelector(".empty")?.remove();
-    if (!t.pane) panesEl.append(paneFor(t));
-    for (const n of TABS.list) if (n.pane) n.pane.hidden = n.key !== key;
-    // 左栏高亮跟上：点的是签，看的是同一件东西
-    const tab = t.kind === "catalog" ? "catalog" : "plugins";
-    if (nav.tab !== tab) nav.setTab(tab);
-    nav.select(t.item.id);
-    paintTabs();
-    paintStatus();
-    paintInfo();
-  }
-
-  function closeTab(key) {
-    const i = TABS.list.findIndex((t) => t.key === key);
-    if (i < 0) return;
-    const [gone] = TABS.list.splice(i, 1);
-    if (gone.pane) gone.pane.remove();
-    if (TABS.active !== key) {
-      paintTabs();
+  /** 底下那条状态栏：这一签现在是什么、地址是什么。 */
+  function paintStatus() {
+    const a = activeItem();
+    if (!a) {
+      bench.setStatus([h("span", null, "没有打开的签"), h("span.faint", null, "左边点一条，它就在这儿开一张")]);
       return;
     }
-    const next = TABS.list[Math.min(i, TABS.list.length - 1)];
-    TABS.active = next ? next.key : "";
-    if (next) activate(next.key);
-    else {
-      paintTabs();
-      paintStatus();
-      showBlank();
-    }
+    const it = a.it;
+    if (!it) return;
+    const how =
+      a.kind === "catalog"
+        ? "目录里的一条，还没装到本机"
+        : it.shape === "desktop"
+        ? it.live
+          ? "桌面应用，开着的时候在它自己的窗口里"
+          : "桌面应用，还没打开"
+        : liveUrl(it)
+        ? "可以直接在上面点，跟装配台互不干涉"
+        : it.live
+        ? "它在跑，但没有能嵌进来的页面"
+        : "它没在跑";
+    // 状态栏只放真有的东西：replaceChildren 会把 null 当成文字 "null" 画出来
+    bench.setStatus([
+      dot(it.live ? "moss" : "", !!it.live),
+      h("span", null, it.live ? "运行中" : "没在跑"),
+      it.port ? h("span.mono", null, ":" + it.port) : null,
+      h("span.faint", null, how),
+      h("span.mono.tbx-status-url", { title: plainUrl(String(it.url || "")) }, plainUrl(String(it.url || ""))),
+    ]);
   }
 
   /** 「重新载入」只换这一签的 iframe，别的签和左边列表都不动。 */
   function reloadActive() {
-    const t = activeTab();
-    if (!t || !t.pane) return;
-    const f = t.pane.querySelector(".tbx-frame");
-    const u = liveUrl(t.item);
+    const t = bench.active();
+    if (!t) return;
+    const [kind, id] = splitKey(t.key);
+    const f = t.pane && t.pane.querySelector(".tbx-frame");
+    const u = kind === "plugins" ? liveUrl(findIn(id, kind)) : "";
     if (f && u) {
       f.src = u;
       toast("已重新载入", 1200);
@@ -337,172 +223,34 @@ export function viewToolbox(opts = {}) {
 
   /** 这一签的状态变了（刚起过 / 刚叫到前台）：按新数据重画它自己。 */
   function refreshActive() {
-    const t = activeTab();
+    const t = bench.active();
     if (!t) return;
-    const fresh = findIn(t.item.id, t.kind);
-    if (fresh) t.item = fresh;
-    const box = paneFor(t);
-    panesEl.querySelector(".empty")?.remove();
-    if (t.pane) t.pane.replaceWith(box);
-    else panesEl.append(box);
-    for (const n of TABS.list) if (n.pane) n.pane.hidden = n.key !== TABS.active;
-    paintTabs();
+    const [kind, id] = splitKey(t.key);
+    const fresh = findIn(id, kind);
+    if (!fresh) return;
+    bench.open(specOf(fresh, kind));
     paintStatus();
     paintInfo();
   }
 
-  /** 重扫之后：每一签把条目换成新的那份；「能嵌 / 不能嵌」变了的，把它重画。 */  function syncTabs() {
-    for (const t of TABS.list) {
-      const fresh = findIn(t.id, t.kind);
+  /** 重扫之后：每一签把条目换成新的那份；「能嵌 / 不能嵌」变了的，把它重画。 */
+  function syncTabs() {
+    const before = new Map();
+    for (const t of bench.list()) {
+      const [kind, id] = splitKey(t.key);
+      const it = findIn(id, kind);
+      before.set(t.key, kind === "plugins" && it ? liveUrl(it) : "");
+    }
+    for (const t of bench.list()) {
+      const [kind, id] = splitKey(t.key);
+      const fresh = findIn(id, kind);
       if (!fresh) continue;
-      const was = t.kind !== "catalog" && !!liveUrl(t.item);
-      t.item = fresh;
-      const now = t.kind !== "catalog" && !!liveUrl(fresh);
-      if (was !== now) {
-        const box = paneFor(t);
-        if (t.pane) t.pane.replaceWith(box);
-      }
+      const now = kind === "plugins" ? liveUrl(fresh) : "";
+      const spec = specOf(fresh, kind);
+      bench.retitle((x) => (x.key === t.key ? { title: fresh.name, live: kind === "plugins" && !!fresh.live, spec } : null));
+      if (before.get(t.key) !== now) bench.refresh(t.key);
     }
-    for (const n of TABS.list) if (n.pane) n.pane.hidden = n.key !== TABS.active;
-    paintTabs();
     paintStatus();
-  }
-
-  /** 右边那栏收起来 / 放回去。中间要更大一块时按它，选择记在内存里。 */
-  let infoHidden = false;
-  function toggleInfo() {
-    infoHidden = !infoHidden;
-    bodyEl.classList.toggle("tbx-body--noinfo", infoHidden);
-    paintTabs();
-  }
-
-  /** 嵌不进来的那一条：中间空着把话说清楚，能点的一律给按钮。
-      这里不放截图 —— 中间这块的语义是「它本身」，一张过期的照片会假装成它。 */
-  function voidStage(p) {
-    const can = openUrlOf(p);
-    const desk = p.shape === "desktop";
-    const canStart = !desk && !p.live && !!(p.dir || p.manifest);
-    const noAddr = !String(p.url || "").trim();
-    const why = desk
-      ? p.live
-        ? "它正开在桌面上（自己一个窗口），不是网页，进不来。要它露面，点「切到前台」。"
-        : "它是桌面应用，现在没打开。点下面的按钮，它会在桌面上出现。"
-      : noAddr
-      ? "这一条只登记了名字，没有地址 —— 没有能嵌的页面。"
-      : !p.live
-      ? "它现在没在跑，所以中间没有画面。"
-      : "它的地址不是能嵌进来的那种（既不是 http 地址，也不是中台的面板路径）。";
-    // 标题只说这一条现在是什么状态：没地址的别写成「没在跑」，那是两回事
-    const head = desk ? p.name : noAddr ? "没有能打开的地址" : p.live ? p.name : "它没在跑";
-
-    return h(
-      "div.tbx-void",
-      null,
-      h("div.tbx-void-hd", null, icon(desk ? "monitor" : "box", { size: 26 })),
-      h("h3", null, head),
-      h("p", null, why),
-      h(
-        "p.faint.t-12",
-        null,
-        p.port ? `端口 ${p.port}。` : "",
-        desk ? (p.live ? "运行中 · 自己的窗口在自己的位置上。" : "") : ""
-      ),
-      h(
-        "div.row.gap-2",
-        null,
-        desk
-          ? btn(p.live ? "切到前台" : "在桌面上打开", {
-              kind: "primary",
-              size: "sm",
-              iconName: "export",
-              onclick: () => bringUp(p),
-            })
-          : null,
-        canStart
-          ? btn("启动它", { kind: "primary", size: "sm", iconName: "arrow-right", onclick: () => startIt(p) })
-          : null,
-        can ? btn("在浏览器打开", { kind: canStart ? "ghost" : "primary", size: "sm", iconName: "export", onclick: () => openUrl(can) }) : null,
-        p.source_url ? btn("上游仓库", { size: "sm", kind: "ghost", iconName: "export", onclick: () => openUrl(p.source_url) }) : null
-      )
-    );
-  }
-
-  /** 桌面应用只有一件事可做：把它叫到前台（或第一次拉起）。交给炼化的胶水服务做，
-      装配台不另记一套进程 —— 两边各记一套，迟早吵架。 */
-  async function bringUp(p) {
-    try {
-      const r = await glueLaunch(p.id);
-      const line = ((r && r.lines) || [])[0] || "已叫它上来";
-      toast(line, 2200);
-    } catch (e) {
-      toast("叫不动它：" + ((e && (e.message || e)) || "胶水服务没应答"), 3600);
-      return;
-    }
-    setTimeout(() => refreshActive(), 900);
-  }
-
-  /** 起一条没在跑的服务，起来之后重扫一遍把它嵌进来。 */
-  async function startIt(p) {
-    const r = await pluginRun(p.id);
-    if (!r || r.ok === false) {
-      toast("启动失败：" + ((r && (r.error || r.message)) || "没有回话"), 3600);
-      return;
-    }
-    toast("已启动，正在重扫…", 1600);
-    await load(true);
-  }
-
-  /** 一签里的东西：能嵌就嵌（点得动），嵌不了就留白说明。
-      动作（重新载入 / 新窗口）不在这儿 —— 它们跟着「当前这一签」走，在签条右端。 */
-  function stagePlugin(p) {
-    const url = liveUrl(p);
-    if (url) {
-      return h("iframe.tbx-frame", {
-        title: p.name,
-        src: url,
-        // 它自己的页面要能跑脚本、能提交表单、能开自己的弹窗；不给同源，
-        // 免得它反过来动装配台这一页
-        sandbox: "allow-scripts allow-forms allow-popups allow-downloads allow-same-origin",
-        referrerpolicy: "no-referrer",
-      });
-    }
-    return voidStage(p);
-  }
-
-  function stageCatalog(e) {
-    const twinIt = (nav.data.plugins || []).find((p) => p.id === e.id);
-    const mods = e.modules || [];
-    return h(
-        "div.tbx-hold",
-        null,
-        h("div.tbx-hold-none", null, icon("box", { size: 30 }), h("span", null, twinIt ? "这条已经装在本机" : "它在目录里，还没装到本机")),
-        h(
-          "div.tbx-hold-tx",
-          null,
-          h("p", null, e.notes || "目录里只登记了它是什么、能接哪几块能力。"),
-          h(
-            "p.faint.t-12",
-            null,
-            twinIt
-              ? "本机那份已经在跑，去「本机模块」里操作它。"
-              : "目录里的条目是用来被装进中台的；装好之后，中间这块才会是它自己的界面。"
-          ),
-          mods.length
-            ? h(
-                "ul.tbx-mods",
-                null,
-                mods.slice(0, 6).map((m) =>
-                  h("li", null, h("b", null, m.label || m.id), h("span.faint", null, m.note || ""))
-                )
-              )
-            : null,
-          h(
-            "div.row.gap-2",
-            null,
-            e.repo ? btn("上游仓库", { size: "sm", kind: "ghost", iconName: "export", onclick: () => openUrl("https://github.com/" + e.repo) }) : null
-          )
-        )
-    );
   }
 
   /* ══ 右：它是什么 ══════════════════════════════════════ */
@@ -711,10 +459,10 @@ export function viewToolbox(opts = {}) {
   function paintInfo() {
     const it = nav.sel ? nav.find(nav.sel) : null;
     if (!it) {
-      infoEl.replaceChildren(h("div.tbx-none", null, "选中一条，这里是它的说明。"));
+      bench.setInfo(h("div.tbx-none", null, "选中一条，这里是它的说明。"));
       return;
     }
-    infoEl.replaceChildren(nav.tab === "plugins" ? infoPlugin(it) : infoCatalog(it));
+    bench.setInfo(nav.tab === "plugins" ? infoPlugin(it) : infoCatalog(it));
   }
 
   const setTab = (t) => nav.setTab(t);
@@ -752,15 +500,11 @@ export function viewToolbox(opts = {}) {
     aside: h("div.row.gap-2", null, say, statsEl, scanBtn),
   });
 
-  /* 刚进这一页：签条先按记着的清单画出来（上一回开着哪些），但签里的页面要重建 ——
+  /* 刚进这一页：签条按记着的清单画（上一回开着哪些），签里的页面由 bench 重建 ——
      上一回那份 DOM 已经随旧页面一起没了，iframe 得重新挂上去。 */
-  for (const t of TABS.list) t.pane = null;
-  if (TABS.list.some((t) => t.key === TABS.active)) TABS.active = TABS.active;
-  else TABS.active = TABS.list.length ? TABS.list[0].key : "";
-  showBlank();
-  paintTabs();
+  bench.place(bodyEl);
   paintStatus();
-  infoEl.replaceChildren(h("div.tbx-none", null, "—"));
+  bench.setInfo(h("div.tbx-none", null, "—"));
 
   // 先把中台地址问到再取数：面板类条目（/dash?…）要它才补得成能嵌的绝对地址，
   // 否则第一次画出来是「没有地址」，得等下一次重画才正常。
@@ -774,9 +518,12 @@ export function viewToolbox(opts = {}) {
     .then(() => {
       // 深链（#/toolbox/<id>）直接开成一张签；没有深链就把上一回那几张接回来
       if (want && (nav.find(want) || (nav.data.entries || []).some((e) => e.id === want))) nav.open(want);
-      else if (TABS.active) activate(TABS.active);
+      else {
+        const t = bench.active();
+        if (t) bench.activate(t.key);
+      }
     });
   void boot;
 
-  return h("div.wrap.tbx", null, head, bodyEl, statusEl);
+  return h("div.wrap.tbx", null, head, bodyEl, bench.statusEl);
 }

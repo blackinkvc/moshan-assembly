@@ -3255,3 +3255,40 @@ html[data-theme="dark"] .mchip {
   max-width: 100%; max-height: 72vh; display: block;
   border-radius: var(--r-sm); border: 1px solid var(--line);
 }
+
+/* ══ 装配流程：与工作台同一套工作区 ═════════════════════════════
+   左树是八步（views/flow-rail.js，挂在侧栏），中间是这一步自己的签，
+   右栏说这一步在做什么，底边一条进度。八个步骤页共用这一个壳。 */
+.flow { padding: 10px var(--sp-5) 4px; }
+/* 签里的页面本来是整页排版（820px 居中 + 大页头），进签之后让位给工作区 */
+.flow .tbx-pane > .wrap {
+  width: 100%; max-width: 1180px; margin: 0 auto; height: 100%;
+  overflow: auto; padding: 10px var(--sp-2) var(--sp-8);
+}
+/* 页头与八步条藏掉：标题在签上，进度在左树与底栏 —— 三处说同一件事只会乱 */
+.flow-dup { display: none !important; }
+/* 左树的一步：图标 + 名字；当前那步实心，走过的带一个点 */
+.flow-rail .tbx-list { padding-top: 4px; }
+.flow-step .tbx-it-hd { gap: 6px; }
+.flow-step .flow-ico { flex: none; color: var(--ink-4); }
+.flow-step[aria-selected="true"] .flow-ico { color: var(--brass); }
+.flow-step .tbx-it-hd b { font-size: var(--fs-12); }
+.flow-step .dot { margin-left: auto; flex: none; }
+
+/* ══ 场景：中签里的正文 ═════════════════════════════════════ */
+.sc-pane { display: flex; flex-direction: column; gap: var(--sp-4); max-width: 900px; padding: var(--sp-2) var(--sp-3) var(--sp-10); }
+.sc-hd { display: flex; align-items: center; gap: var(--sp-3); }
+.sc-hd h2 { margin: 0; font-size: var(--fs-20); font-weight: var(--fw-semi); }
+.sc-art { flex: none; width: 46px; height: 46px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); color: var(--ink-2); }
+.sc-sub { margin: 3px 0 0; color: var(--ink-3); font-size: var(--fs-13); }
+.sc-sec { display: flex; flex-direction: column; gap: 7px; }
+.sc-sec-t { font-size: 10.5px; letter-spacing: var(--ls-wide); color: var(--ink-4); }
+.sc-packs { display: flex; flex-wrap: wrap; gap: 6px; }
+.sc-pk { display: inline-flex; align-items: baseline; gap: 6px; padding: 5px 10px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface); font-size: var(--fs-12); cursor: pointer; }
+.sc-pk:hover { border-color: var(--line-strong); background: var(--surface-2); }
+.sc-pk b { font-weight: var(--fw-medium); }
+.sc-ref { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); }
+.sc-go { display: flex; align-items: center; gap: var(--sp-3); margin-top: var(--sp-2); flex-wrap: wrap; }
+
+/* 模块制作：市场页那张 iframe 是这一签的全部，撑满就行 */
+.tbx-pane > .mk-frame { flex: 1; min-height: 0; height: auto; width: 100%; }
