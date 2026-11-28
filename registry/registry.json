@@ -3,8 +3,48 @@
   "store_id": "local",
   "name": "本机仓库",
   "description": "本机插件仓库（由 tools/moshan.py registry 生成）",
-  "updated_at": "2026-11-24T20:10:31+08:00",
+  "updated_at": "2026-11-28T16:09:05+08:00",
   "plugins": [
+    {
+      "id": "equity-desk",
+      "name": "股权项目台",
+      "version": "0.1.0",
+      "kind": "single",
+      "summary": "企业资料进、结构化项目档案出，登记表一键成 Word",
+      "author": {
+        "name": "pamphile"
+      },
+      "repo": "",
+      "category": "投资",
+      "catalog_category": "app",
+      "group": "plugin",
+      "keywords": [
+        "equity",
+        "investment",
+        "fa",
+        "deal",
+        "memo",
+        "docx",
+        "dd"
+      ],
+      "tags": [
+        "ui",
+        "data",
+        "office"
+      ],
+      "aliases": [],
+      "permissions": [
+        "fs:项目档案",
+        "exec:python3"
+      ],
+      "requires": {
+        "moshan": ">=2.1",
+        "python": ">=3.9"
+      },
+      "manifest": "equity-desk/moshan.json",
+      "size": 1643,
+      "sha256": "4c762378a8c43c01bc2817c0b3582abf588d84e6e29c620b1a1c83842ddbbf17"
+    },
     {
       "id": "daily-digest",
       "name": "每日信息摘要",
@@ -128,8 +168,8 @@
         "python": ">=3.9"
       },
       "manifest": "examples/llmcost.moshan.json",
-      "size": 1564,
-      "sha256": "3c384eadd6c321cc0d460309c60f313c1babe35d96582ea15212c638fa405438"
+      "size": 1602,
+      "sha256": "dddc0c415521d03d834a4123511434f183361b16a0c2bb3dcf083ae89e9c915f"
     },
     {
       "id": "siyuan-remote",
@@ -158,8 +198,8 @@
         "moshan": ">=2.0"
       },
       "manifest": "examples/siyuan-remote.moshan.json",
-      "size": 1246,
-      "sha256": "052053dbc68837c9812ab745956af8ec01b41c20fb7928fe28e817dd0d28a5d4"
+      "size": 1284,
+      "sha256": "14424e7f85ed9392cb9a1487130385f2c8d613d0eebf0e0be0d9420222e9e8bb"
     }
   ]
 }

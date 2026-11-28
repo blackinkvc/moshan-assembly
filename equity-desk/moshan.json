@@ -1,0 +1,36 @@
+{
+  "$schema": "https://moshan.dev/schema/moshan-2.json",
+  "spec": "2.1",
+  "id": "equity-desk",
+  "name": "股权项目台",
+  "version": "0.1.0",
+  "summary": "企业资料进、结构化项目档案出，登记表一键成 Word",
+  "description": "把一份企业资料（登记表、BP、财报、访谈纪要）抽成统一的 deal.json：12 组字段、每个字段带出处与置信度。网页上直接改，改完按视图配置导出 Word。抽取不在插件里做——插件只负责数据池、界面、导出，所以它离线可跑、不需要任何 API Key，权限里也没有网络。",
+  "author": { "name": "pamphile" },
+  "license": "MIT",
+  "kind": "single",
+  "category": "投资",
+  "catalog_category": "app",
+  "group": "plugin",
+  "keywords": ["equity", "investment", "fa", "deal", "memo", "docx", "dd"],
+  "tags": ["ui", "data", "office"],
+  "permissions": ["fs:项目档案", "exec:python3"],
+  "requires": { "moshan": ">=2.1", "python": ">=3.9" },
+  "ui": { "path": "/", "embed": "iframe", "open": "panel" },
+  "health": { "path": "/api/ping", "interval": 30, "timeout": 3, "expect_body": "ok" },
+  "cards": { "api": "/api/cards" },
+  "data": { "env": "EQUITY_DIR", "default": "~/Documents/AI项目/20-股权项目" },
+  "runtime": {
+    "entry": "rivet.py",
+    "args": ["--serve", "--no-open"],
+    "cwd": ".",
+    "restart": "on-failure"
+  },
+  "extensions": {
+    "cn.moshan.contract": {
+      "note": "抽取由外部（对话或上游脚本）完成，插件只吃 deal-1.0 契约；schema/deal-1.0.json 是唯一约定",
+      "schema": "schema/deal-1.0.json",
+      "views": ["registration"]
+    }
+  }
+}
