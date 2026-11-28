@@ -1,10 +1,11 @@
 // views/toolbox.js —— 工作台：本机装着的东西摆成一张能直接用的台子。
 //
-// 和「模块制作」读同一份清单（market.html 里那几块内嵌 JSON），意图不一样：
+// 和「模块制作」读同一份清单，用同一个列表（views/nav-list.js，挂在侧栏），
+// 意图不一样：
 //   · 模块制作 —— 我在做东西：重扫本机、看它从哪个项目来、挂到中台；
 //   · 工作台   —— 我在用它：侧栏挑一个，中间就是它自己的界面，点得动。
-// 所以这里不复用 market.html 整页（那是一张只能看的市集），自己排三栏：
-// 左「有什么」、中「用它」、右「它是什么、长什么样」。
+// 所以这里不复用 market.html 整页（那是一张只能看的市集），自己排两栏：
+// 中「用它」、右「它是什么、长什么样」。
 //
 // 中间能不能开，取决于这条的地址，三种情况都要在界面上写清楚：
 //   · 独立端口的服务（http://127.0.0.1:877x/）→ 直接嵌，可以操作；
@@ -13,27 +14,14 @@
 //   · 没在跑 → 没有画面，就直说没在跑，别摆一张会动的假图。
 
 import { h } from "../lib/dom.js";
-import { btn, pagehd, badge, dot, toast, modal, emptyState } from "../components.js";
+import { btn, pagehd, badge, toast, modal, emptyState } from "../components.js";
 import { icon } from "../icons.js";
-import { toolboxData, openUrl } from "../lib/bridge.js";
-import { S, subscribe } from "../store.js";
+import { openUrl } from "../lib/bridge.js";
+import { createNavList, originBadge, KIND } from "./nav-list.js";
 
 const MOSHAN = "http://127.0.0.1:8325"; // 中台的地址：相对路径按它补全
 
-// 四类资产，颜色跟市场页对齐：整机蓝、炼化金、自建绿、只登记灰
-const ORIGIN = {
-  direct: ["整机", "indigo"],
-  refined: ["炼化", "brass"],
-  self: ["自建", "moss"],
-  existing: ["登记", "plain"],
-};
-const KIND = { container: "容器", process: "进程", builtin: "内置", existing: "已有" };
-const ORDER = { direct: 0, refined: 1, self: 2, existing: 3 };
-
-const bdg = (o) => {
-  const [t, k] = ORIGIN[o] || ["未知", "plain"];
-  return badge(t, k);
-};
+const bdg = originBadge;
 
 /** 能不能用 iframe 直接开。不行的几种：
     中台自己的面板（相对路径，响应头带 DENY 和 frame-ancestors 'none'）、
@@ -57,48 +45,32 @@ function openUrlOf(it) {
   return u.startsWith("/") ? MOSHAN + u : u;
 }
 
-/* 左边那份列表不住在这一页里，它住在侧栏 —— 页面切走时侧栏跟着重画，
-   所以「往侧栏里挂」这件事得由外壳来叫，不能自己 append 一次就算完。
-   这里只留一个钩子：外壳画完侧栏，把槽位交给它。
-   侧栏一收起来，槽位就整个不见了（display:none）—— 那一刻列表得回到页面里，
-   否则一按「收起侧栏」，人在用的那一列就凭空消失。 */
-let hookSide = null;
-let slotEl = null;
-let dropSub = null;
+/* 侧栏那一列是共用组件（见 nav-list.js）：切到模块制作再回来，
+   它是同一份、还停在刚才选中的那条 —— 页面重画不该把人的位置弄丢。 */
 
-export function mountToolboxNav(slot) {
-  slotEl = slot;
-  if (hookSide) hookSide(slot);
+let hookNav = null;
+
+export function mountToolboxNav(slot, inline) {
+  if (hookNav) hookNav(slot, inline);
 }
 
 export function viewToolbox() {
-  hookSide = null;
-  slotEl = null;
-  if (dropSub) dropSub(), (dropSub = null);
+  hookNav = null;
 
-  let DATA = null;
-  let tab = "plugins"; // plugins 本机模块 | catalog 软件目录
-  let q = "";
-  let sel = null;
-  let shown = "\0"; // 中栏右栏现在画的是谁：搜索每敲一个字都重画会闪，没换人就不动
-
-  const listEl = h("div.tbx-list");
   const stageEl = h("section.tbx-col.tbx-stage");
   const infoEl = h("aside.tbx-col.tbx-info");
-
-  const segA = h("button", { type: "button", "aria-selected": "true", onclick: () => setTab("plugins") }, "本机模块");
-  const segB = h("button", { type: "button", "aria-selected": "false", onclick: () => setTab("catalog") }, "软件目录");
-
-  const qEl = h("input.tbx-q", {
-    type: "search",
-    placeholder: "搜名字、用途…（中文也行）",
-    oninput: () => {
-      q = qEl.value.trim().toLowerCase();
-      paintList();
-    },
-  });
+  const inlineSlot = h("div.tbx-inline-slot");
+  const bodyEl = h("div.tbx-body", null, inlineSlot, stageEl, infoEl);
 
   const say = h("span.tbx-say", { hidden: true });
+  const statsEl = h("div.tbx-stats");
+
+  const stat = (nm, n) => h("span.tbx-stat", null, nm, h("b", null, String(n)));
+
+  const paintStats = () => {
+    const s = nav.stats();
+    statsEl.replaceChildren(stat("模块", s.total), stat("运行", s.live), stat("目录", s.catalog));
+  };
 
   const scanBtn = btn("重扫本机", {
     kind: "ghost",
@@ -108,118 +80,22 @@ export function viewToolbox() {
     onclick: () => load(true),
   });
 
-  /* ══ 取数 ══════════════════════════════════════════════ */
-
-  const listOf = () => {
-    if (!DATA) return [];
-    let arr;
-    if (tab === "plugins") {
-      arr = [...(DATA.plugins || [])].sort(
-        (a, b) =>
-          (b.live ? 1 : 0) - (a.live ? 1 : 0) ||
-          (ORDER[a.origin] ?? 9) - (ORDER[b.origin] ?? 9) ||
-          String(a.name).localeCompare(String(b.name), "zh")
-      );
-    } else {
-      arr = [...(DATA.entries || [])];
-    }
-    if (!q) return arr;
-    return arr.filter((x) => {
-      const hay = [x.name, x.id, x.summary, x.notes, x.about && x.about.tagline, x.about && x.about.intro]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase();
-      return hay.includes(q);
-    });
-  };
-
-  const find = (id) => {
-    if (!DATA) return null;
-    const pool = tab === "plugins" ? DATA.plugins || [] : DATA.entries || [];
-    return pool.find((x) => x.id === id) || null;
-  };
-
-  /** 同一件东西在两边都有（llmcost、口袋、月相这些），互相能给个「那边还有一条」。 */
-  const twin = (id) => {
-    if (!DATA) return null;
-    const inReg = (DATA.plugins || []).find((p) => p.id === id);
-    const inCat = (DATA.entries || []).find((e) => e.id === id);
-    return tab === "plugins" ? inCat || null : inReg || null;
-  };
-
-  /* ══ 左：列表 ══════════════════════════════════════════ */
-
-  function paintList() {
-    const arr = listOf();
-    if (!arr.length) {
-      listEl.replaceChildren(
-        h(
-          "div.tbx-none",
-          null,
-          q ? `没有匹配「${qEl.value.trim()}」的` : tab === "plugins" ? "本机没有装着的东西" : "目录是空的"
-        )
-      );
-      return;
-    }
-    if (!sel || !arr.some((x) => x.id === sel)) sel = arr[0].id;
-    listEl.replaceChildren(
-      ...arr.map((x) =>
-        h(
-          "button.tbx-item",
-          {
-            type: "button",
-            "aria-selected": String(sel === x.id),
-            onclick: () => select(x.id),
-          },
-          h("div.tbx-it-hd", null, h("b.ellipsis", { title: x.name }, x.name), tab === "plugins" ? bdg(x.origin) : badge(KIND[x.kind] || "目录", "plain")),
-          h(
-            "div.tbx-it-sum.ellipsis",
-            { title: x.summary || x.notes || "" },
-            x.summary || x.notes || (x.about && x.about.tagline) || "—"
-          ),
-          h(
-            "div.tbx-it-ft",
-            null,
-            tab === "plugins"
-              ? [
-                  dot(x.live ? "moss" : "", !!x.live),
-                  h("span", null, x.live ? "运行中" : "未运行"),
-                  x.port ? h("span.mono", null, ":" + x.port) : null,
-                  x.version ? h("span.mono", null, "v" + x.version) : null,
-                ]
-              : [
-                  h("span", null, (DATA.origins.find((o) => o.id === x.origin) || {}).label || x.origin || "—"),
-                  x.license ? h("span.mono", null, x.license) : null,
-                  h("span", null, twin(x.id) ? "已在本机" : "未装"),
-                ]
-          )
-        )
-      )
-    );
-    if (shown !== sel) {
-      shown = sel;
+  const nav = createNavList({
+    onPick: () => {
       paintStage();
       paintInfo();
-    }
-  }
+    },
+    onData: (d) => {
+      paintStats();
+      if (d.note) {
+        say.hidden = false;
+        say.replaceChildren(h("span.mk-warn", null, d.note));
+      } else say.hidden = true;
+    },
+    onPlace: (inline) => bodyEl.classList.toggle("tbx-body--3", inline),
+  });
 
-  function setTab(t) {
-    if (tab === t) return;
-    tab = t;
-    sel = null;
-    shown = "\0";
-    q = "";
-    qEl.value = "";
-    segA.setAttribute("aria-selected", String(t === "plugins"));
-    segB.setAttribute("aria-selected", String(t === "catalog"));
-    paintList();
-  }
-
-  const select = (id) => {
-    if (sel === id) return;
-    sel = id;
-    paintList();
-  };
+  hookNav = (slot, inline) => nav.mount(slot, inline || inlineSlot);
 
   /* ══ 中：用它 ══════════════════════════════════════════ */
 
@@ -293,7 +169,7 @@ export function viewToolbox() {
   }
 
   function stageCatalog(e) {
-    const twinIt = (DATA.plugins || []).find((p) => p.id === e.id);
+    const twinIt = (nav.data.plugins || []).find((p) => p.id === e.id);
     const bar = h(
       "div.tbx-bar",
       null,
@@ -339,7 +215,7 @@ export function viewToolbox() {
   }
 
   function paintStage(sameOnly) {
-    const it = sel ? find(sel) : null;
+    const it = nav.sel ? nav.find(nav.sel) : null;
     if (!it) {
       stageEl.replaceChildren(
         h("div.tbx-bar", null, h("div.tbx-bar-t", null, h("b", null, "没有选中"))),
@@ -357,7 +233,7 @@ export function viewToolbox() {
         return;
       }
     }
-    stageEl.replaceChildren(...(tab === "plugins" ? stagePlugin(it) : stageCatalog(it)));
+    stageEl.replaceChildren(...(nav.tab === "plugins" ? stagePlugin(it) : stageCatalog(it)));
   }
 
   /* ══ 右：它是什么 ══════════════════════════════════════ */
@@ -366,12 +242,12 @@ export function viewToolbox() {
     const out = [];
     // shots 的值是 { u: dataURI, at: '2026-11-28' } —— 带上拍摄日期，
     // 免得把「上次它开着的时候」当成实时画面
-    const own = DATA.shots[id];
+    const own = nav.data.shots[id];
     if (own) {
       const u = typeof own === "string" ? own : own.u;
       if (u) out.push({ u, cap: "本机拍的 · " + ((own && own.at) || "它开着的时候") });
     }
-    for (const s of (DATA.official[id] || []).slice(0, 3)) {
+    for (const s of (nav.data.official[id] || []).slice(0, 3)) {
       if (s && s.u) out.push({ u: s.u, cap: s.alt || "作者给的产品图" });
     }
     return out;
@@ -390,7 +266,7 @@ export function viewToolbox() {
   function infoPlugin(p) {
     const a = p.about || {};
     const shots = shotsOf(p.id);
-    const tw = twin(p.id);
+    const tw = nav.twin(p.id);
     // 自己写的、炼化来的那几条没有 about（没人给它写产品介绍），
     // 右栏不能只剩一行字——把它现在是什么状态、从哪儿开，都摆出来。
     const originWord =
@@ -497,9 +373,9 @@ export function viewToolbox() {
   }
 
   function infoCatalog(e) {
-    const twinIt = (DATA.plugins || []).find((p) => p.id === e.id);
+    const twinIt = (nav.data.plugins || []).find((p) => p.id === e.id);
     const mods = e.modules || [];
-    const caps = Object.fromEntries((DATA.caps || []).map((c) => [c.id, c]));
+    const caps = Object.fromEntries((nav.data.caps || []).map((c) => [c.id, c]));
 
     return h(
       "div.tbx-info-in",
@@ -537,7 +413,7 @@ export function viewToolbox() {
         "div.tbx-src",
         null,
         e.repo ? row("来源", e.repo, () => openUrl("https://github.com/" + e.repo)) : null,
-        e.origin ? row("类别", (DATA.origins.find((o) => o.id === e.origin) || {}).label || e.origin) : null,
+        e.origin ? row("类别", (nav.data.origins.find((o) => o.id === e.origin) || {}).label || e.origin) : null,
         e.tier ? row("层级", e.tier) : null,
         e.image ? row("镜像", e.image) : null,
         twinIt ? row("本机", twinIt.live ? "装着，正在跑" : "装着，没在跑") : row("本机", "没装")
@@ -566,26 +442,22 @@ export function viewToolbox() {
     );
 
   function paintInfo() {
-    const it = sel ? find(sel) : null;
+    const it = nav.sel ? nav.find(nav.sel) : null;
     if (!it) {
       infoEl.replaceChildren(h("div.tbx-none", null, "选中一条，这里是它的说明。"));
       return;
     }
-    infoEl.replaceChildren(tab === "plugins" ? infoPlugin(it) : infoCatalog(it));
+    infoEl.replaceChildren(nav.tab === "plugins" ? infoPlugin(it) : infoCatalog(it));
   }
 
+  const setTab = (t) => nav.setTab(t);
+
   const jumpTo = (id) => {
-    tab = "plugins";
-    segA.setAttribute("aria-selected", "true");
-    segB.setAttribute("aria-selected", "false");
-    q = "";
-    qEl.value = "";
-    sel = id;
-    shown = "\0";
-    paintList();
+    nav.setTab("plugins");
+    nav.select(id);
   };
 
-  /* ══ 取数与装配 ════════════════════════════════════════ */
+  /* ══ 取数 ══════════════════════════════════════════════ */
 
   async function load(refresh) {
     if (refresh) {
@@ -594,46 +466,17 @@ export function viewToolbox() {
       say.hidden = false;
       say.replaceChildren(h("span", null, "正在读本机清单…"));
     }
-    let d;
-    try {
-      d = await toolboxData(refresh);
-    } catch (e) {
-      d = { note: String((e && e.message) || e) };
-    }
+    const d = await nav.load(refresh);
     if (refresh) {
       scanBtn.disabled = false;
       scanBtn.querySelector("span").textContent = "重扫本机";
-      say.hidden = true;
+      if (!d || (!d.plugins && !d.entries)) say.hidden = false;
+      else {
+        say.hidden = true;
+        toast("重扫完成：" + (d.plugins || []).length + " 个模块 / " + (d.entries || []).length + " 条目录", 2400);
+      }
     }
-    if (!d || (!d.plugins && !d.entries)) {
-      listEl.replaceChildren(emptyState({ iconName: "warn", title: "读不到本机清单", desc: (d && d.note) || "未知原因" }));
-      stageEl.replaceChildren();
-      infoEl.replaceChildren();
-      return;
-    }
-    DATA = d;
-    shown = "\0";
-    paintStats();
-    if (d.note) {
-      say.hidden = false;
-      say.replaceChildren(h("span.mk-warn", null, d.note));
-    }
-    paintList();
-    if (refresh) toast("重扫完成：" + (d.plugins || []).length + " 个模块 / " + (d.entries || []).length + " 条目录", 2400);
   }
-
-  const liveN = () => (DATA ? (DATA.plugins || []).filter((p) => p.live).length : 0);
-
-  const stat = (nm, n) => h("span.tbx-stat", null, nm, h("b", null, String(n)));
-
-  const statsEl = h("div.tbx-stats");
-  const paintStats = () => {
-    statsEl.replaceChildren(
-      stat("模块", (DATA.plugins || []).length),
-      stat("运行", liveN()),
-      stat("目录", (DATA.entries || []).length)
-    );
-  };
 
   const head = pagehd({
     title: "工作台",
@@ -641,35 +484,10 @@ export function viewToolbox() {
     aside: h("div.row.gap-2", null, say, statsEl, scanBtn),
   });
 
-  listEl.replaceChildren(h("div.tbx-none", null, "读本机清单…"));
   stageEl.replaceChildren(h("div.tbx-bar", null, h("div.tbx-bar-t", null, h("b", null, "载入中"))));
   infoEl.replaceChildren(h("div.tbx-none", null, "—"));
 
   setTimeout(() => load(false), 0);
-
-  // 这一份搬到侧栏去（挂在「工作台」这一项下面）。页面里不留左栏，
-  // 中间那块就能一直撑到侧栏边上 —— 它装的是别人的整个应用，宽度最要紧。
-  const sideEl = h(
-    "aside.tbx-col.tbx-side",
-    null,
-    h("div.tbx-side-hd", null, h("div.seg", null, segA, segB), h("label.tbx-search", null, icon("search", { size: 14 }), qEl)),
-    listEl
-  );
-
-  // 侧栏收起来时它待在页面里（回到三列），展开时回侧栏槽位
-  const inlineSlot = h("div.tbx-inline-slot");
-  const bodyEl = h("div.tbx-body", null, inlineSlot, stageEl, infoEl);
-
-  const place = () => {
-    const inline = S.sidebar === false;
-    bodyEl.classList.toggle("tbx-body--3", inline);
-    const target = inline ? inlineSlot : slotEl;
-    if (target && sideEl.parentElement !== target) target.replaceChildren(sideEl);
-  };
-
-  hookSide = () => place();
-  dropSub = subscribe(() => place());
-  place();
 
   return h("div.wrap.tbx", null, head, bodyEl);
 }

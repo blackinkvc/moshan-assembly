@@ -26,7 +26,7 @@ import { viewDrafts } from "./views/drafts.js";
 import { viewTrial } from "./views/trial.js";
 import { viewPack } from "./views/pack.js";
 import { viewWip } from "./views/wip.js";
-import { viewMaker } from "./views/maker.js";
+import { viewMaker, mountMakerNav } from "./views/maker.js";
 import { viewPlugins } from "./views/plugins.js";
 import { viewToolbox, mountToolboxNav } from "./views/toolbox.js";
 
@@ -198,16 +198,17 @@ function renderNav() {
      侧栏里有它的入口，接着就是它的内容，中间那块留给别人的应用。
      槽位自己不画东西，页面那边画完交过来；侧栏每次重画都要重交一次 ——
      replaceChildren 会把上回的节点一起摘掉。 */
-  const onToolbox = cur === "toolbox";
+  const withList = cur === "toolbox" || cur === "maker";
   let slot = null;
-  if (onToolbox) {
+  if (withList) {
     slot = h("div.nav-slot");
     nodes.push(slot);
   }
 
-  navEl.classList.toggle("nav--fill", onToolbox);
+  navEl.classList.toggle("nav--fill", withList);
   navEl.replaceChildren(...nodes);
-  if (slot) mountToolboxNav(slot);
+  // 两页共用同一份列表、同一个位置：切过去切回来，人还停在刚才那条上
+  if (slot) (cur === "toolbox" ? mountToolboxNav : mountMakerNav)(slot);
 }
 
 /* 侧栏是「装配台 / 装配 / 资源」三组，面包屑得跟它说同一件事：
