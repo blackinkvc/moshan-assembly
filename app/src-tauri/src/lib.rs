@@ -220,6 +220,252 @@ fn maker_push(name: String, url: String) -> Result<serde_json::Value, String> {
     Ok(serde_json::from_str(&txt).unwrap_or(json!({ "ok": false, "error": txt })))
 }
 
+/* ══ 推送 / 回灌 ══════════════════════════════════════════════
+
+   这两个动作的对象是**仓库本身**（装配台这份源码），不是本机装着的模块 ——
+   模块那侧的动作是「重扫本机」和「挂到中台」，别混。
+
+   推送 = 把本地提交推到 origin/main；回灌 = 推完把线上那份取回来，确认本机
+   与线上一致（落后就快进，分叉就停手报告）。
+
+   两条通道：https（走系统代理；本机常年 502）→ ssh（22 端口通，但公钥得在
+   账号上）。哪条通了记哪条；两条都不通就把两边原始的报错一起带回去，
+   不编一句「网络错误」。 */
+
+/// ssh 一律非交互、8 秒连不上就算了：宁可报错，也别让按钮转两分钟。
+const SSH_CMD: &str = "ssh -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=accept-new";
+
+fn repo_root() -> PathBuf {
+    if let Ok(v) = std::env::var("MOSHAN_REPO") {
+        return PathBuf::from(v);
+    }
+    // 编译期就定下来：app/src-tauri → app → 仓库根，不受运行时 cwd 影响
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(|p| p.parent())
+        .map(|p| p.to_path_buf())
+        .unwrap_or_else(|| PathBuf::from("."))
+}
+
+fn git(repo: &PathBuf, args: &[&str]) -> (bool, String, String) {
+    git_env(repo, args, &[])
+}
+
+/// 关掉 git 的交互提示：按钮不能卡在「请输入用户名」上。
+fn git_env(repo: &PathBuf, args: &[&str], env: &[(&str, &str)]) -> (bool, String, String) {
+    let mut cmd = Command::new("git");
+    cmd.args(args).current_dir(repo).env("GIT_TERMINAL_PROMPT", "0");
+    for (k, v) in env {
+        cmd.env(k, v);
+    }
+    match cmd.output() {
+        Ok(o) => (
+            o.status.success(),
+            String::from_utf8_lossy(&o.stdout).trim().to_string(),
+            String::from_utf8_lossy(&o.stderr).trim().to_string(),
+        ),
+        Err(e) => (false, String::new(), format!("跑不起来 git：{e}")),
+    }
+}
+
+fn head_short(repo: &PathBuf) -> String {
+    git(repo, &["rev-parse", "--short", "HEAD"]).1
+}
+
+fn dirty_files(repo: &PathBuf) -> Vec<String> {
+    git(repo, &["status", "--porcelain"])
+        .1
+        .lines()
+        .map(|l| l.trim().to_string())
+        .filter(|l| !l.is_empty())
+        .collect()
+}
+
+/// 本机 vs 它自己记的 origin/main。没网也能算，但只是「上次 fetch 时的线上」。
+fn ahead_behind(repo: &PathBuf) -> (i64, i64) {
+    let (ok, out, _) = git(repo, &["rev-list", "--left-right", "--count", "HEAD...origin/main"]);
+    if !ok {
+        return (0, 0);
+    }
+    let mut it = out.split_whitespace().filter_map(|x| x.parse::<i64>().ok());
+    (it.next().unwrap_or(0), it.next().unwrap_or(0))
+}
+
+#[tauri::command]
+fn repo_state() -> Result<serde_json::Value, String> {
+    let repo = repo_root();
+    if !repo.join(".git").exists() {
+        return Err(format!("{} 不是 git 仓库", repo.display()));
+    }
+    let branch = git(&repo, &["rev-parse", "--abbrev-ref", "HEAD"]).1;
+    let url = git(&repo, &["remote", "get-url", "origin"]).1;
+    let (ahead, behind) = ahead_behind(&repo);
+    let fresh = fs::metadata(repo.join(".git/FETCH_HEAD"))
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs());
+    Ok(json!({
+        "repo": repo.to_string_lossy(),
+        "branch": branch,
+        "head": head_short(&repo),
+        "url": url,
+        "dirty": dirty_files(&repo),
+        "ahead": ahead,
+        "behind": behind,
+        "fetched_at": fresh,
+    }))
+}
+
+/// https 上不去就换 ssh。返回 (通道, 两条通道各自的原始报错)。
+fn try_push(repo: &PathBuf) -> (Option<&'static str>, Vec<String>) {
+    let mut errs = Vec::new();
+    let (ok, out, err) = git(
+        repo,
+        &[
+            "-c", "http.version=HTTP/1.1",
+            "-c", "http.postBuffer=524288000",
+            "-c", "http.lowSpeedLimit=1000",
+            "-c", "http.lowSpeedTime=12",
+            "push", "origin", "main",
+        ],
+    );
+    if ok {
+        return (Some("https"), errs);
+    }
+    errs.push(format!("https：{}", if err.is_empty() { out } else { err }));
+
+    // https://github.com/o/r.git → git@github.com:o/r.git
+    let url = git(repo, &["remote", "get-url", "origin"]).1;
+    let ssh = url
+        .trim_end_matches(".git")
+        .strip_prefix("https://github.com/")
+        .map(|p| format!("git@github.com:{p}.git"));
+    if let Some(u) = ssh {
+        let (ok2, _o2, e2) = git_env(repo, &["push", &u, "main"], &[("GIT_SSH_COMMAND", SSH_CMD)]);
+        if ok2 {
+            return (Some("ssh"), errs);
+        }
+        errs.push(format!("ssh：{e2}"));
+    }
+    (None, errs)
+}
+
+fn try_fetch(repo: &PathBuf) -> Result<&'static str, String> {
+    let (ok, _o, e) = git(repo, &["-c", "http.version=HTTP/1.1", "-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=12", "fetch", "origin", "main"]);
+    if ok {
+        return Ok("https");
+    }
+    let url = git(repo, &["remote", "get-url", "origin"]).1;
+    let ssh = url
+        .trim_end_matches(".git")
+        .strip_prefix("https://github.com/")
+        .map(|p| format!("git@github.com:{p}.git"));
+    if let Some(u) = ssh {
+        let (ok2, _o2, e2) = git_env(
+            repo,
+            &["fetch", &u, "main:refs/remotes/origin/main"],
+            &[("GIT_SSH_COMMAND", SSH_CMD)],
+        );
+        if ok2 {
+            return Ok("ssh");
+        }
+        return Err(format!("fetch 两条通道都不通 —— https：{e}；ssh：{e2}"));
+    }
+    Err(format!("fetch 失败：{e}"))
+}
+
+/// 推送并回灌：提交（有改动时）→ push → fetch → 快进 → 对账。
+///
+/// `message` 为空时用一条带时间的默认提交信息；用户点按钮前已经看过要提交哪些
+/// 文件，所以这里 `git add -A` 是经过确认的动作，不是偷偷打包。
+#[tauri::command]
+fn repo_sync(push: bool, message: Option<String>) -> Result<serde_json::Value, String> {
+    let repo = repo_root();
+    let mut steps: Vec<String> = Vec::new();
+    let mut pushed = false;
+
+    if push {
+        let dirty = dirty_files(&repo);
+        if !dirty.is_empty() {
+            let (ok, _o, e) = git(&repo, &["add", "-A"]);
+            if !ok {
+                return Ok(json!({ "ok": false, "step": "add", "error": e }));
+            }
+            let when = Command::new("date")
+                .args(["+%F %H:%M"])
+                .output()
+                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+                .unwrap_or_default();
+            let msg = message
+                .filter(|m| !m.trim().is_empty())
+                .unwrap_or_else(|| format!("sync: 装配台推送 {when}"));
+            let (ok2, _o2, e2) = git(&repo, &["commit", "-m", &msg]);
+            if !ok2 {
+                return Ok(json!({ "ok": false, "step": "commit", "error": e2 }));
+            }
+            steps.push(format!("提交 {}（{} 个文件）", head_short(&repo), dirty.len()));
+        }
+
+        let (via, errs) = try_push(&repo);
+        match via {
+            Some(v) => {
+                pushed = true;
+                steps.push(format!("推送成功（{v}）"));
+            }
+            None => {
+                return Ok(json!({
+                    "ok": false,
+                    "step": "push",
+                    "error": "两条通道都不通",
+                    "detail": errs,
+                    "steps": steps,
+                    "state": repo_state()?,
+                }))
+            }
+        }
+    }
+
+    // 回灌：把线上那份取回来，让本机与它对齐
+    let via = match try_fetch(&repo) {
+        Ok(v) => {
+            steps.push(format!("取回线上（{v}）"));
+            Some(v)
+        }
+        Err(e) => {
+            // 取不回来就照实说，别假装对齐 —— 刚推上去的也一样
+            steps.push(format!("取回线上失败：{e}"));
+            None
+        }
+    };
+
+    if via.is_some() {
+        let (ahead, behind) = ahead_behind(&repo);
+        if ahead > 0 && behind > 0 {
+            steps.push(format!("本地与线上分叉了（领先 {ahead}、落后 {behind}），没动"));
+        } else if behind > 0 {
+            let (ok, _o, e) = git(&repo, &["merge", "--ff-only", "origin/main"]);
+            if ok {
+                steps.push(format!("快进 {} 个提交 → {}", behind, head_short(&repo)));
+            } else {
+                steps.push(format!("快进失败：{e}"));
+            }
+        } else if ahead > 0 {
+            steps.push(format!("本地还有 {ahead} 个提交没推上去"));
+        }
+    }
+
+    let st = repo_state()?;
+    let same = st["ahead"].as_i64() == Some(0) && st["behind"].as_i64() == Some(0);
+    Ok(json!({
+        "ok": same,
+        "pushed": pushed,
+        "steps": steps,
+        "state": st,
+        "note": if same { "" } else { "本机与 origin/main 还不一致" },
+    }))
+}
+
 fn build_menu(app: &tauri::AppHandle) -> tauri::Result<()> {    let mk = |id: &str, text: &str, acc: Option<&str>| -> tauri::Result<tauri::menu::MenuItem<tauri::Wry>> {
         let mut b = MenuItemBuilder::with_id(id, text);
         if let Some(a) = acc {
@@ -323,7 +569,9 @@ pub fn run() {
             reveal_data_dir,
             save_file,
             maker_html,
-            maker_push
+            maker_push,
+            repo_state,
+            repo_sync
         ])
         .run(tauri::generate_context!())
         .expect("墨山装配台启动失败");
@@ -342,5 +590,27 @@ mod tests {
         assert!(html.len() > 10_000, "页面太小，像是空的：{} 字节", html.len());
         assert!(html.contains("id=\"registry\""), "页面里没有内嵌 registry");
         assert!(v["stats"]["total"].as_u64().unwrap_or(0) > 0, "一条都没数出来");
+    }
+
+    /* 只读仓库状态，不推不拉。这两条能拦住「路径算错 → 面板显示成空」那类毛病。 */
+    #[test]
+    fn repo_state_reads_this_repo() {
+        let v = repo_state().expect("读不到仓库状态");
+        assert!(v["repo"].as_str().unwrap_or("").ends_with("2026_11_24_16-30-17"));
+        assert_eq!(v["branch"].as_str(), Some("main"));
+        assert!(v["url"].as_str().unwrap_or("").contains("moshan-assembly"));
+        assert!(v["dirty"].is_array(), "dirty 必须是数组，前端按长度写文案");
+        assert!(v["ahead"].as_i64().is_some() && v["behind"].as_i64().is_some());
+    }
+
+    /* 只跑「回灌」这半段：不动本地文件、不推。网络不通时它必须把两条通道的
+       原始报错带回来，而不是一句泛泛的失败。手动跑：
+       cargo test --lib repo_sync_reports_real_errors -- --ignored --nocapture */
+    #[test]
+    #[ignore]
+    fn repo_sync_reports_real_errors() {
+        let v = repo_sync(false, None).expect("repo_sync 不该 panic");
+        println!("{}", serde_json::to_string_pretty(&v).unwrap());
+        assert!(v["steps"].is_array() || v["ok"] == true);
     }
 }

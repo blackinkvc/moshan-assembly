@@ -103,7 +103,7 @@ export function onMenu(cb) {
 
 /* ── 模块制作 ────────────────────────────────────────────────
    这一页的内容是一份自包含 HTML（列表/预览/说明都在里面）。
-   为什么整页传过来而不是 iframe src：回灌之后那份是刚生成的，
+   为什么整页传过来而不是 iframe src：重扫之后那份是刚生成的，
    没有落成 WebView 能直接访问的路径（打包后 ui/ 是嵌进二进制的）。 */
 
 /** 从页面里那把内嵌的 registry 里读出「有多少条、哪几条活着、各自的地址」。
@@ -149,12 +149,37 @@ export async function makerHtml(refresh = false) {
   }
 }
 
-/** 推送：把一条现成入口推成中台侧栏的一行（走 /api/apps/add）。
+/** 挂到中台：把一条现成入口写成中台侧栏的一行（走 /api/apps/add）。
     桌面版才有：浏览器里没有本地凭据，也没有落盘的路。 */
 export async function makerPush(name, url) {
-  if (!isTauri) return { ok: false, error: "浏览器预览下推不了，用桌面版" };
+  if (!isTauri) return { ok: false, error: "浏览器预览下挂不了，用桌面版" };
   try {
     return await invoke("maker_push", { name, url });
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e) };
+  }
+}
+
+/* ── 推送 / 回灌 ─────────────────────────────────────────────
+   对象是仓库本身（这份装配台源码），跟上面那三个模块动作不是一回事：
+   推送 = 本地提交推到 origin/main；回灌 = 取回线上，确认本机与线上一致。 */
+
+/** 仓库现状：分支、HEAD、未提交的文件、领先/落后几个提交。
+    领先落后是按本机记的 origin/main 算的，所以另给一个「上次取回」的时间。 */
+export async function repoState() {
+  if (!isTauri) return { ok: false, note: "浏览器预览下读不到仓库" };
+  try {
+    return Object.assign({ ok: true }, await invoke("repo_state"));
+  } catch (e) {
+    return { ok: false, note: String((e && e.message) || e) };
+  }
+}
+
+/** 推送并回灌。push=false 时只做后半段：取回线上、落后就快进。 */
+export async function repoSync(push = true, message = "") {
+  if (!isTauri) return { ok: false, error: "浏览器预览下推不了，用桌面版" };
+  try {
+    return await invoke("repo_sync", { push, message });
   } catch (e) {
     return { ok: false, error: String((e && e.message) || e) };
   }
