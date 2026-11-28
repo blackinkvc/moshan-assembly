@@ -109,6 +109,8 @@ html.is-tauri .topbar { padding-left: 84px; }
 
 /* ══ 侧栏 ══════════════════════════════════════════════════ */
 .sidebar {
+  grid-column: 1;
+  grid-row: 2;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -138,7 +140,11 @@ html.is-tauri .topbar { padding-left: 84px; }
 }
 
 /* ══ 主区 ══════════════════════════════════════════════════ */
+/* 显式落到第 2 列：侧栏一收起（display:none 不生成盒子），自动排布会把
+   main 挪到第 1 列，那里宽 0 —— 整页就是一片空白。别让它自己去猜。 */
 .main {
+  grid-column: 2;
+  grid-row: 2;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -2853,12 +2859,43 @@ html[data-theme="dark"] .mchip {
   flex: 1 1 auto;
   min-height: 0;
   display: grid;
-  grid-template-columns: 258px minmax(0, 1fr) 316px;
+  grid-template-columns: minmax(0, 1fr) 316px;
   gap: var(--sp-3);
 }
 @media (max-width: 1240px) {
-  .tbx-body { grid-template-columns: 226px minmax(0, 1fr) 272px; }
+  .tbx-body { grid-template-columns: minmax(0, 1fr) 272px; }
 }
+
+/* 侧栏收起来时，列表回到页面里，仍是三列 —— 那一列不该因为收起侧栏就没了 */
+.tbx-inline-slot { display: none; min-width: 0; min-height: 0; }
+.tbx-body--3 { grid-template-columns: 258px minmax(0, 1fr) 316px; }
+.tbx-body--3 .tbx-inline-slot { display: flex; }
+@media (max-width: 1240px) {
+  .tbx-body--3 { grid-template-columns: 226px minmax(0, 1fr) 272px; }
+}
+
+/* 列表挂在侧栏「工具箱」这一项下面（nav-slot）：侧栏这一屏不再整体滚，
+   让列表自己滚 —— 上面几组导航钉住，下面那块填满到「怎么用」为止。 */
+.nav--fill { display: flex; flex-direction: column; overflow: hidden; }
+.nav-slot { flex: 1 1 auto; min-height: 0; display: flex; margin-top: 4px; padding-bottom: 6px; }
+
+/* 进了侧栏就卸掉卡片的外壳：它就是侧栏的一部分，不该再有一圈边框 */
+.nav-slot .tbx-side {
+  flex: 1 1 auto;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.nav-slot .tbx-side-hd { padding: 0 0 7px; border-bottom: 0; }
+.nav-slot .tbx-list { padding: 0; gap: 3px; }
+.nav-slot .tbx-item { padding: 6px 8px; border-color: transparent; background: transparent; }
+.nav-slot .tbx-item:hover { border-color: var(--line); background: var(--surface); }
+.nav-slot .tbx-item[aria-selected="true"] {
+  border-color: var(--brass-line);
+  background: var(--surface);
+  box-shadow: inset 2px 0 0 var(--brass);
+}
+.nav-slot .tbx-it-hd .badge { height: 16px; font-size: 9.5px; padding: 0 4px; }
 
 .tbx-col {
   min-height: 0;

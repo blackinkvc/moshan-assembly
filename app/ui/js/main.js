@@ -28,7 +28,7 @@ import { viewPack } from "./views/pack.js";
 import { viewWip } from "./views/wip.js";
 import { viewMaker } from "./views/maker.js";
 import { viewPlugins } from "./views/plugins.js";
-import { viewToolbox } from "./views/toolbox.js";
+import { viewToolbox, mountToolboxNav } from "./views/toolbox.js";
 
 // 侧栏分三组，按「这是什么」而不是按功能多寡排：
 //   工作台      —— 总览，不属于任何一条流程；
@@ -193,7 +193,20 @@ function renderNav() {
 
   items(TAIL);
 
+  /* 工具箱把自己那份列表挂到侧栏「工具箱」这一项下面（蓝框那块空白）：
+     侧栏里有它的入口，接着就是它的内容，中间那块留给别人的应用。
+     槽位自己不画东西，页面那边画完交过来；侧栏每次重画都要重交一次 ——
+     replaceChildren 会把上回的节点一起摘掉。 */
+  const onToolbox = cur === "toolbox";
+  let slot = null;
+  if (onToolbox) {
+    slot = h("div.nav-slot");
+    nodes.push(slot);
+  }
+
+  navEl.classList.toggle("nav--fill", onToolbox);
   navEl.replaceChildren(...nodes);
+  if (slot) mountToolboxNav(slot);
 }
 
 /* 侧栏是「工作台 / 装配 / 资源」三组，面包屑得跟它说同一件事：

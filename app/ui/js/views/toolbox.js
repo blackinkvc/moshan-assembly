@@ -16,6 +16,7 @@ import { h } from "../lib/dom.js";
 import { btn, pagehd, badge, dot, toast, modal, emptyState } from "../components.js";
 import { icon } from "../icons.js";
 import { toolboxData, openUrl } from "../lib/bridge.js";
+import { S, subscribe } from "../store.js";
 
 const MOSHAN = "http://127.0.0.1:8325"; // 中台的地址：相对路径按它补全
 
@@ -56,7 +57,25 @@ function openUrlOf(it) {
   return u.startsWith("/") ? MOSHAN + u : u;
 }
 
+/* 左边那份列表不住在这一页里，它住在侧栏 —— 页面切走时侧栏跟着重画，
+   所以「往侧栏里挂」这件事得由外壳来叫，不能自己 append 一次就算完。
+   这里只留一个钩子：外壳画完侧栏，把槽位交给它。
+   侧栏一收起来，槽位就整个不见了（display:none）—— 那一刻列表得回到页面里，
+   否则一按「收起侧栏」，人在用的那一列就凭空消失。 */
+let hookSide = null;
+let slotEl = null;
+let dropSub = null;
+
+export function mountToolboxNav(slot) {
+  slotEl = slot;
+  if (hookSide) hookSide(slot);
+}
+
 export function viewToolbox() {
+  hookSide = null;
+  slotEl = null;
+  if (dropSub) dropSub(), (dropSub = null);
+
   let DATA = null;
   let tab = "plugins"; // plugins 本机模块 | catalog 软件目录
   let q = "";
@@ -324,7 +343,7 @@ export function viewToolbox() {
     if (!it) {
       stageEl.replaceChildren(
         h("div.tbx-bar", null, h("div.tbx-bar-t", null, h("b", null, "没有选中"))),
-        emptyState({ iconName: "tool", title: "左边选一个", desc: "挑中之后，中间就是它自己的界面。" })
+        emptyState({ iconName: "tool", title: "侧栏里选一个", desc: "挑中之后，中间就是它自己的界面。" })
       );
       return;
     }
@@ -618,7 +637,7 @@ export function viewToolbox() {
 
   const head = pagehd({
     title: "工具箱",
-    lead: "本机装着的都在这儿。左边选一条，中间就是它自己的界面，点得动；右边是它是什么、从哪来、长什么样。",
+    lead: "本机装着的都在这儿。侧栏选一条，中间就是它自己的界面，点得动；右边是它是什么、从哪来、长什么样。",
     aside: h("div.row.gap-2", null, say, statsEl, scanBtn),
   });
 
@@ -628,16 +647,29 @@ export function viewToolbox() {
 
   setTimeout(() => load(false), 0);
 
-  return h(
-    "div.wrap.tbx",
+  // 这一份搬到侧栏去（挂在「工具箱」这一项下面）。页面里不留左栏，
+  // 中间那块就能一直撑到侧栏边上 —— 它装的是别人的整个应用，宽度最要紧。
+  const sideEl = h(
+    "aside.tbx-col.tbx-side",
     null,
-    head,
-    h(
-      "div.tbx-body",
-      null,
-      h("aside.tbx-col.tbx-side", null, h("div.tbx-side-hd", null, h("div.seg", null, segA, segB), h("label.tbx-search", null, icon("search", { size: 14 }), qEl)), listEl),
-      stageEl,
-      infoEl
-    )
+    h("div.tbx-side-hd", null, h("div.seg", null, segA, segB), h("label.tbx-search", null, icon("search", { size: 14 }), qEl)),
+    listEl
   );
+
+  // 侧栏收起来时它待在页面里（回到三列），展开时回侧栏槽位
+  const inlineSlot = h("div.tbx-inline-slot");
+  const bodyEl = h("div.tbx-body", null, inlineSlot, stageEl, infoEl);
+
+  const place = () => {
+    const inline = S.sidebar === false;
+    bodyEl.classList.toggle("tbx-body--3", inline);
+    const target = inline ? inlineSlot : slotEl;
+    if (target && sideEl.parentElement !== target) target.replaceChildren(sideEl);
+  };
+
+  hookSide = () => place();
+  dropSub = subscribe(() => place());
+  place();
+
+  return h("div.wrap.tbx", null, head, bodyEl);
 }
