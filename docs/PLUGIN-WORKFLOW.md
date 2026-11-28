@@ -162,6 +162,10 @@ run.py 做的四件事：
   Unix 权限位，不补就是装完点开 Permission denied，而用户看不到终端。
 - 同一个原因，装包写回清单时是**合并**（`{**原始, **归一化}`），不是覆盖。`norm_manifest`
   是白名单，直接拿它覆写会把 `app` / `category` / `dev` 全抹掉，`run.py` 就读不到 `app`。
+- **中台底座是 Rust 重写的一份 `pluginpack`**（`rust/moshan-server/src/routes/w7a/pack.rs`），
+  两条保障都得在两处各写一遍 —— 只改 Python 那份，中台装包照样抹字段。2026-11-29
+  equity 装进去时就是踩的这条：`_插件/equity/plugin.json` 只剩白名单，`run.py` 一起来
+  就报「没有 app」。源码已按同样的「读回原件再合并」补上，**要重编底座并重启中台才生效**。
 
 ---
 

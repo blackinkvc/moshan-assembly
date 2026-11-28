@@ -1,0 +1,326 @@
+{
+  "id": "registration",
+  "name": "项目登记表",
+  "format": "docx",
+  "audience": "风控 / 投委会秘书",
+  "note": "全字段，含受理时间、编号与负责人；与投资部现行纸质登记表栏目一一对应。",
+  "title": "投资部项目登记表",
+  "filename": "{company}-项目登记表",
+  "blocks": [
+    {
+      "type": "meta",
+      "left": "受理时间：{meta.accept_date}",
+      "right": "{meta.serial}"
+    },
+    {
+      "type": "pair",
+      "items": [
+        [
+          "项目联系人",
+          "contact.name"
+        ],
+        [
+          "手机",
+          "contact.mobile"
+        ],
+        [
+          "邮箱",
+          "contact.email"
+        ]
+      ]
+    },
+    {
+      "type": "kv",
+      "rows": [
+        [
+          "公司名称",
+          "company.name"
+        ],
+        [
+          "注册资本",
+          "company.registered_capital"
+        ],
+        [
+          "地　　址",
+          "company.address"
+        ],
+        [
+          "成立时间",
+          "company.founded"
+        ]
+      ]
+    },
+    {
+      "type": "kv",
+      "rows": [
+        {
+          "label": "主营业务\n盈利模式",
+          "paths": [
+            "business.summary",
+            "business.revenue_mix"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "grid",
+      "from": "business.segments",
+      "columns": [
+        {
+          "label": "业务板块",
+          "path": "name",
+          "w": 17
+        },
+        {
+          "label": "核心产品/模块",
+          "path": "product",
+          "w": 30
+        },
+        {
+          "label": "核心技术",
+          "path": "tech",
+          "w": 20
+        },
+        {
+          "label": "应用领域与指标",
+          "path": "field",
+          "w": 33
+        }
+      ],
+      "title": "业务板块"
+    },
+    {
+      "type": "kv",
+      "rows": [
+        [
+          "公司关键技术",
+          "tech.points"
+        ]
+      ]
+    },
+    {
+      "type": "grid",
+      "from": "tech.comparison.rows",
+      "caption_from": "tech.comparison.caption",
+      "head_from": "tech.comparison.head",
+      "columns": [
+        {
+          "label": "",
+          "path": "0",
+          "w": 14
+        },
+        {
+          "label": "",
+          "path": "1",
+          "w": 26
+        },
+        {
+          "label": "",
+          "path": "2",
+          "w": 30
+        },
+        {
+          "label": "",
+          "path": "3",
+          "w": 30
+        }
+      ],
+      "raw_rows": true,
+      "title": "技术路线对比"
+    },
+    {
+      "type": "kv",
+      "rows": [
+        [
+          "业务销售情况",
+          "customers.summary"
+        ]
+      ]
+    },
+    {
+      "type": "grid",
+      "from": "customers.years",
+      "subgrid": true,
+      "caption_from": "label",
+      "sub_from": "rows",
+      "total_from": "total",
+      "columns": [
+        {
+          "label": "序号",
+          "path": "rank",
+          "w": 8,
+          "align": "center"
+        },
+        {
+          "label": "客户",
+          "path": "name",
+          "w": 62
+        },
+        {
+          "label": "金额（元）",
+          "path": "amount",
+          "w": 30,
+          "align": "right"
+        }
+      ],
+      "title": "客户结构与集中度"
+    },
+    {
+      "type": "kv",
+      "rows": [
+        [
+          "在手订单情况",
+          "orders.note"
+        ]
+      ]
+    },
+    {
+      "type": "grid",
+      "from": "orders.items",
+      "columns": [
+        {
+          "label": "项目",
+          "path": "name",
+          "w": 30
+        },
+        {
+          "label": "金额",
+          "path": "amount",
+          "w": 18,
+          "align": "right"
+        },
+        {
+          "label": "说明",
+          "path": "note",
+          "w": 52
+        }
+      ],
+      "title": "在手订单"
+    },
+    {
+      "type": "kv",
+      "rows": [
+        [
+          "行业概况",
+          "market.industry"
+        ],
+        [
+          "成长空间",
+          "market.growth"
+        ]
+      ]
+    },
+    {
+      "type": "grid",
+      "from": "team",
+      "columns": [
+        {
+          "label": "姓名",
+          "path": "name",
+          "w": 12,
+          "align": "center"
+        },
+        {
+          "label": "职务",
+          "path": "title",
+          "w": 18
+        },
+        {
+          "label": "个人经历",
+          "path": "bio",
+          "w": 70
+        }
+      ],
+      "title": "核心团队"
+    },
+    {
+      "type": "grid",
+      "from": "cap_table.rows",
+      "total_from": "cap_table.total",
+      "total_label": "合计",
+      "columns": [
+        {
+          "label": "出资者名称",
+          "path": "name",
+          "w": 30
+        },
+        {
+          "label": "认缴出资额（万元）",
+          "path": "amount",
+          "w": 22,
+          "align": "right"
+        },
+        {
+          "label": "股份比例（%）",
+          "path": "pct",
+          "w": 18,
+          "align": "right"
+        },
+        {
+          "label": "备注",
+          "path": "note",
+          "w": 30
+        }
+      ],
+      "title": "股权结构"
+    },
+    {
+      "type": "matrix",
+      "from": "financials.rows",
+      "header_from": "financials.years",
+      "first_label": "单位：万元",
+      "note_from": "financials.note"
+    },
+    {
+      "type": "kv",
+      "rows": [
+        [
+          "融资情况",
+          "financing.summary"
+        ]
+      ]
+    },
+    {
+      "type": "matrix",
+      "label": "损益预测表",
+      "from": "forecast.rows",
+      "header_from": "forecast.header",
+      "first_label": "单位：万元"
+    },
+    {
+      "type": "kv",
+      "rows": [
+        [
+          "盈利预测\n依据",
+          "forecast.basis"
+        ]
+      ]
+    },
+    {
+      "type": "kv",
+      "rows": [
+        [
+          "项目亮点",
+          "highlights"
+        ],
+        [
+          "项目风险点",
+          "risks"
+        ]
+      ]
+    },
+    {
+      "type": "pair",
+      "items": [
+        [
+          "项目负责人",
+          "meta.owner"
+        ],
+        [
+          "项目组成员",
+          "meta.members"
+        ]
+      ]
+    }
+  ]
+}

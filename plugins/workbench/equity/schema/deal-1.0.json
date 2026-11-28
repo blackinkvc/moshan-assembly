@@ -1,0 +1,284 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://moshan.dev/schema/deal-1.0.json",
+  "title": "Deal 1.0 · 股权项目档案",
+  "description": "插件与外部抽取之间的唯一约定。值本身是朴素的（字符串/数字/数组），出处与状态放在 provenance 里，这样表格数据可以直接读，界面也能按字段追溯来源。",
+  "type": "object",
+  "required": ["schema", "id", "company"],
+  "additionalProperties": true,
+  "properties": {
+    "schema": { "const": "deal-1.0" },
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,48}$" },
+    "updated_at": { "type": "string" },
+    "meta": {
+      "type": "object",
+      "description": "登记表表头与责任人",
+      "properties": {
+        "accept_date": { "type": "string", "description": "受理时间，空表示待补" },
+        "serial": { "type": "string", "description": "投资部编号" },
+        "owner": { "type": "string", "description": "项目负责人" },
+        "members": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "contact": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "mobile": { "type": "string" },
+        "email": { "type": "string" }
+      }
+    },
+    "company": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string" },
+        "registered_capital": { "type": "string" },
+        "address": { "type": "string" },
+        "founded": { "type": "string" },
+        "industry": { "type": "string" },
+        "stage": { "type": "string" }
+      }
+    },
+    "business": {
+      "type": "object",
+      "properties": {
+        "summary": { "type": "string" },
+        "revenue_mix": { "type": "string" },
+        "segments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string" },
+              "product": { "type": "string" },
+              "tech": { "type": "string" },
+              "field": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "tech": {
+      "type": "object",
+      "properties": {
+        "points": { "type": "array", "items": { "type": "string" } },
+        "comparison": {
+          "type": "object",
+          "properties": {
+            "caption": { "type": "string" },
+            "head": { "type": "array", "items": { "type": "string" } },
+            "rows": { "type": "array", "items": { "type": "array", "items": { "type": "string" } } }
+          }
+        }
+      }
+    },
+    "customers": {
+      "type": "object",
+      "properties": {
+        "summary": { "type": "string" },
+        "years": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": { "type": "string" },
+              "rows": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "rank": { "type": ["integer", "string"] },
+                    "name": { "type": "string" },
+                    "amount": { "type": ["string", "number"] }
+                  }
+                }
+              },
+              "total": { "type": ["string", "number"] }
+            }
+          }
+        }
+      }
+    },
+    "orders": {
+      "type": "object",
+      "properties": {
+        "note": { "type": "string" },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string" },
+              "amount": { "type": "string" },
+              "note": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "market": {
+      "type": "object",
+      "properties": {
+        "industry": { "type": "string" },
+        "growth": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "team": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "title": { "type": "string" },
+          "bio": { "type": "string" }
+        }
+      }
+    },
+    "cap_table": {
+      "type": "object",
+      "description": "出资额单位万元，pct 带百分号字符串",
+      "properties": {
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string" },
+              "amount": { "type": ["number", "string"] },
+              "pct": { "type": "string" },
+              "note": { "type": "string" }
+            }
+          }
+        },
+        "total": {
+          "type": "object",
+          "properties": {
+            "amount": { "type": ["number", "string"] },
+            "pct": { "type": "string" }
+          }
+        }
+      }
+    },
+    "financials": {
+      "type": "object",
+      "description": "历史财务，单位万元；比率用带 % 的字符串",
+      "properties": {
+        "years": { "type": "array", "items": { "type": ["integer", "string"] } },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": { "type": "string" },
+              "values": { "type": "array", "items": { "type": ["number", "string", "null"] } }
+            }
+          }
+        },
+        "note": { "type": "string" }
+      }
+    },
+    "forecast": {
+      "type": "object",
+      "properties": {
+        "header": { "type": "array", "items": { "type": "string" } },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": { "type": "string" },
+              "values": { "type": "array", "items": { "type": ["number", "string", "null"] } }
+            }
+          }
+        },
+        "basis": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "financing": {
+      "type": "object",
+      "properties": {
+        "summary": { "type": "string" },
+        "round": { "type": "string" },
+        "pre_money": { "type": "string" },
+        "amount": { "type": "string" },
+        "post_money": { "type": "string" },
+        "old_share": { "type": "string" },
+        "use_of_proceeds": { "type": "string" },
+        "talking": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "deal_terms": {
+      "type": "object",
+      "description": "登记表里没有、投决必须有的一组；FA 场景的匿名 Teaser 与投资侧的回报测算都落在这里",
+      "properties": {
+        "valuation_pre": { "type": "string" },
+        "valuation_post": { "type": "string" },
+        "stake_pct": { "type": "string" },
+        "terms": { "type": "string" },
+        "exit_path": { "type": "string" },
+        "return_irr": { "type": "string" },
+        "return_moic": { "type": "string" }
+      }
+    },
+    "highlights": { "type": "array", "items": { "type": "string" } },
+    "risks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "title": { "type": "string" },
+          "detail": { "type": "string" },
+          "fix": { "type": "string" }
+        }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "description": "键是 dot path，值是出处与状态",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "status": { "enum": ["extracted", "manual", "pending", "conflict"] },
+          "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+          "edited_at": { "type": "string" },
+          "source": {
+            "type": "object",
+            "properties": {
+              "file": { "type": "string" },
+              "locator": { "type": "string" },
+              "quote": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "pending": {
+      "type": "array",
+      "description": "待补字段的 dot path 列表；导出时渲染为〔待补〕，不拿 0 或空串充数",
+      "items": { "type": "string" }
+    },
+    "conflicts": {
+      "type": "array",
+      "description": "原文前后矛盾，抽取阶段无法自行裁决的事项",
+      "items": {
+        "type": "object",
+        "properties": {
+          "field": { "type": "string" },
+          "note": { "type": "string" }
+        }
+      }
+    },
+    "gaps": {
+      "type": "array",
+      "description": "资料缺口：原文根本没给，需要向项目方索要",
+      "items": {
+        "type": "object",
+        "properties": {
+          "field": { "type": "string" },
+          "reason": { "type": "string" }
+        }
+      }
+    }
+  }
+}

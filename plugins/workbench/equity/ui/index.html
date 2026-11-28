@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>股权项目台</title>
+<style>
+:root{
+  --canvas:#f7f6f2; --surface:#fffefb; --surface-2:#f1efea; --surface-3:#e8e4db;
+  --ink:#1a1a18; --ink-2:#4a4741; --ink-3:#7a7569; --ink-4:#a8a294;
+  --brass:#b08b3a; --brass-ink:#7d5f1d; --moss:#2f6f4e; --moss-soft:#e8f0e9;
+  --clay:#b0472e; --clay-soft:#f7e9e5; --indigo:#38506d;
+  --line:#e2ded3;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{
+  background:var(--canvas); color:var(--ink);
+  font:400 13px/1.42 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+button{font:inherit;color:inherit;cursor:pointer}
+.app{display:grid;grid-template-columns:236px minmax(0,1fr);height:100vh}
+
+.rail{background:var(--surface-2);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.rail-h{padding:16px 16px 8px;display:flex;align-items:baseline;gap:8px}
+.rail-h b{font-size:14px;font-weight:600}
+.rail-h span{font-size:11px;color:var(--ink-3);font-weight:500;letter-spacing:.04em}
+.rail-list{overflow:auto;padding:0 8px 8px;flex:1}
+.deal{width:100%;text-align:left;background:transparent;border:1px solid transparent;border-radius:8px;
+  padding:10px 12px;margin-bottom:2px;display:block}
+.deal:hover{background:var(--surface)}
+.deal[aria-current="true"]{background:var(--surface);border-color:var(--line);box-shadow:0 1px 0 rgba(0,0,0,.02)}
+.deal .n{font-size:13px;font-weight:500;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.deal .m{font-size:11px;color:var(--ink-3);margin-top:4px;display:flex;gap:6px;align-items:center}
+.dot{width:6px;height:6px;border-radius:50%;background:var(--ink-4);flex:none}
+.dot.warn{background:var(--clay)}
+.rail-f{padding:8px;border-top:1px solid var(--line);display:grid;gap:6px}
+.ghost{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 10px;
+  font-size:12px;color:var(--ink-2);text-align:center}
+.ghost:hover{border-color:var(--ink-4)}
+
+.main{display:flex;flex-direction:column;min-width:0;min-height:0}
+.top{padding:20px 24px 12px;display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
+.top h1{margin:0;font-size:26px;font-weight:600;line-height:1.24;letter-spacing:-.01em}
+.sub{margin-top:6px;font-size:12px;color:var(--ink-3);display:flex;gap:10px;flex-wrap:wrap}
+.sub i{font-style:normal;color:var(--ink-4)}
+.acts{margin-left:auto;display:flex;gap:8px;align-items:center}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:8px 14px;font-size:12px;font-weight:500}
+.btn:hover{border-color:var(--ink-4)}
+.btn.primary{background:var(--brass);border-color:var(--brass);color:#fff}
+.btn.primary:hover{background:#a07d31}
+.btn:disabled{opacity:.5;pointer-events:none}
+
+.body{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:0;flex:1;min-height:0}
+.sheet{overflow:auto;padding:0 24px 40px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;margin-bottom:12px;overflow:hidden}
+.card-h{padding:10px 14px;border-bottom:1px solid var(--line);background:var(--surface-2);
+  font-size:12px;font-weight:600;color:var(--ink-2);display:flex;gap:8px;align-items:center}
+.card-h .tag{font-size:11px;font-weight:500;color:var(--ink-3);letter-spacing:.04em}
+
+.row{display:grid;grid-template-columns:112px minmax(0,1fr);border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.row>k{display:block;padding:10px 12px;background:#fbfaf7;font-size:12px;font-weight:500;color:var(--ink-2);
+  border-right:1px solid var(--line);white-space:pre-line;line-height:1.5}
+.row>v{display:block;padding:9px 12px;min-width:0}
+.row.pairs{grid-template-columns:repeat(3,96px minmax(0,1fr))}
+.row>k{white-space:pre-line}
+
+.v{outline:none;white-space:pre-wrap;line-height:1.6;border-radius:4px;padding:1px 3px;margin:-1px -3px;min-height:18px}
+.v:hover{background:#faf8f2}
+.v:focus{background:#fff;box-shadow:0 0 0 1px var(--brass)}
+.v em{font-style:normal;color:var(--ink-4)}
+.v:empty::before{content:attr(data-ph);color:var(--ink-4)}
+.v.flag-pending::after{content:"";display:inline-block;width:5px;height:5px;border-radius:50%;
+  background:var(--clay);margin-left:6px;vertical-align:middle}
+.v:empty.flag-pending::after{display:none}
+.v.flag-manual{box-shadow:inset 2px 0 0 var(--brass);padding-left:7px;margin-left:-7px}
+
+table.t{width:100%;border-collapse:collapse;font-size:12px}
+table.t th{background:var(--surface-2);font-weight:500;color:var(--ink-2);text-align:left;
+  padding:7px 8px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);font-size:11px;letter-spacing:.02em}
+table.t th:last-child,table.t td:last-child{border-right:0}
+table.t td{padding:6px 8px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);vertical-align:top}
+table.t tr:last-child td{border-bottom:0}
+table.t td.r,table.t th.r{text-align:right}
+table.t td.c,table.t th.c{text-align:center}
+table.t tr.total td{background:#fbfaf7;font-weight:500}
+caption{text-align:left;font-size:11px;color:var(--ink-3);padding:8px 2px 4px;letter-spacing:.02em}
+
+.side{border-left:1px solid var(--line);background:var(--surface-2);overflow:auto;padding:12px}
+.side h2{font-size:12px;font-weight:600;margin:4px 0 10px;color:var(--ink-2);display:flex;align-items:center;gap:6px}
+.side h2 b{font-weight:600;color:var(--clay)}
+.issue{background:var(--surface);border:1px solid var(--line);border-left-width:2px;border-radius:8px;
+  padding:8px 10px;margin-bottom:6px;font-size:12px;line-height:1.5;cursor:default}
+.issue.error{border-left-color:var(--clay)}
+.issue.warn{border-left-color:var(--brass)}
+.issue .p{font-size:11px;color:var(--ink-4);margin-top:4px;font-family:ui-monospace,Menlo,monospace}
+.empty{font-size:12px;color:var(--ink-3);padding:8px 2px}
+.kpi{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.kpi div{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.kpi b{display:block;font-size:18px;font-weight:500;line-height:1.2}
+.kpi span{font-size:11px;color:var(--ink-3)}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;
+  padding:10px 16px;border-radius:8px;font-size:12px;opacity:0;transition:opacity .18s;pointer-events:none}
+.toast.on{opacity:1}
+/* ---- 导入资料：拖放 + 审阅面板 ---- */
+#drop{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;
+  background:rgba(247,246,242,.95);pointer-events:none;backdrop-filter:blur(2px)}
+#drop.on{display:flex}
+#drop div{border:2px dashed var(--brass);border-radius:16px;padding:36px 52px;text-align:center;
+  background:#fff;box-shadow:0 16px 40px rgba(0,0,0,.08);font-size:15px;color:var(--brass-ink)}
+#drop span{display:block;font-size:12px;color:var(--ink-3);margin-top:6px}
+.mask{position:fixed;inset:0;z-index:50;display:none;align-items:center;justify-content:center;
+  padding:28px;background:rgba(26,26,24,.32)}
+.mask.on{display:flex}
+.modal{background:var(--surface);border-radius:14px;width:min(900px,100%);max-height:88vh;
+  display:flex;flex-direction:column;box-shadow:0 24px 60px rgba(0,0,0,.20)}
+.m-h{padding:15px 20px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.m-h b{font-size:15px;font-weight:600}
+.m-h span{font-size:11px;color:var(--ink-3)}
+.m-b{overflow:auto;padding:4px 20px 16px}
+.m-f{padding:12px 20px;border-top:1px solid var(--line);display:flex;gap:10px;align-items:center}
+.m-f .grow{flex:1;display:flex;gap:14px;align-items:center;font-size:12px;color:var(--ink-2)}
+.sec{margin-top:14px}
+.sec h3{font-size:12px;font-weight:600;color:var(--ink-2);margin:0 0 4px;display:flex;gap:8px;align-items:baseline}
+.sec h3 em{font-style:normal;font-size:11px;color:var(--ink-3);font-weight:400}
+.pick{display:grid;grid-template-columns:18px minmax(0,1fr);gap:10px;padding:8px 6px;
+  border-bottom:1px solid var(--line);align-items:start;cursor:pointer}
+.pick:hover{background:#fbfaf7}
+.pick input{margin-top:2px}
+.pick .to{font-weight:500;font-size:12.5px}
+.pick .from{font-size:11px;color:var(--ink-4);margin-top:2px;font-family:ui-monospace,Menlo,monospace}
+.pick .val{margin-top:3px;font-size:12px;color:var(--ink-2);line-height:1.5;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.badge{font-size:10px;padding:1px 5px;border-radius:4px;border:1px solid var(--line);
+  color:var(--ink-3);margin-left:6px;vertical-align:1px}
+.badge.new{color:var(--moss);border-color:#cfdfd3;background:var(--moss-soft)}
+.badge.overwrite{color:var(--clay);border-color:#ecd6d0;background:var(--clay-soft)}
+details.more{margin-top:14px;font-size:12px;color:var(--ink-3)}
+details.more summary{cursor:pointer;color:var(--ink-2)}
+details.more div{padding:4px 2px;border-bottom:1px dotted var(--line)}
+@media (max-width:980px){
+  .app{grid-template-columns:1fr}
+  .rail{display:none}
+  .body{grid-template-columns:1fr}
+  .side{border-left:0;border-top:1px solid var(--line)}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="rail">
+    <div class="rail-h"><b>项目</b><span id="cnt">—</span></div>
+    <div class="rail-list" id="rail"></div>
+    <div class="rail-f">
+      <button class="ghost" onclick="pickDoc()">丢文件进来 · 按表头填</button>
+      <button class="ghost" onclick="importJson()">导入 deal.json</button>
+      <button class="ghost" onclick="reveal()">打开数据目录</button>
+    </div>
+  </aside>
+
+  <div class="main">
+    <div class="top">
+      <div>
+        <h1 id="title">—</h1>
+        <div class="sub" id="sub"></div>
+      </div>
+      <div class="acts">
+        <button class="btn" onclick="loadSample()">载入样例</button>
+        <button class="btn primary" id="expBtn" onclick="exportDocx()">导出登记表 Word</button>
+      </div>
+    </div>
+
+    <div class="body">
+      <div class="sheet" id="sheet"></div>
+      <div class="side">
+        <h2>校验 <b id="errCnt"></b></h2>
+        <div id="issues"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="drop"><div>松手，按当前表头填入<span>支持 .docx / .xlsx / .csv / .txt / .md</span></div></div>
+<div class="mask" id="mask"><div class="modal" id="modal"></div></div>
+<input type="file" id="doc" accept=".docx,.xlsx,.csv,.tsv,.txt,.md" style="display:none" onchange="onDocPick(this)">
+<div class="toast" id="toast"></div>
+<input type="file" id="file" accept=".json" style="display:none">
+
+<script>
+const S = { deals: [], cur: null, deal: null, issues: [], view: null, dirty: {} };
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.classList.add("on");
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 1900);
+}
+
+async function api(path, opt) {
+  const r = await fetch(path, Object.assign({headers: {"Content-Type": "application/json"}}, opt || {}));
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+
+function dig(obj, path) {
+  let cur = obj;
+  for (const part of String(path).split(".")) {
+    if (part === "") continue;
+    if (Array.isArray(cur)) cur = cur[Number(part)];
+    else if (cur && typeof cur === "object") cur = cur[part];
+    else return undefined;
+    if (cur === undefined) return undefined;
+  }
+  return cur;
+}
+
+function statusOf(path) {
+  const p = (S.deal.provenance || {})[path];
+  if (p && p.status) return p.status;
+  if ((S.deal.pending || []).includes(path)) return "pending";
+  return "extracted";
+}
+
+function fmt(v) {
+  if (v === null || v === undefined || v === "") return "";
+  if (typeof v === "number") return Number.isInteger(v) ? v.toLocaleString("en-US") : v.toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  return String(v);
+}
+
+function cellHTML(path, value, opts) {
+  opts = opts || {};
+  const st = statusOf(path);
+  const cls = ["v"];
+  if (st === "pending") cls.push("flag-pending");
+  if (st === "manual") cls.push("flag-manual");
+  const text = value === undefined || value === null || value === "" ? "" : fmt(value);
+  const ph = !text && st === "pending" ? "待补" : "";
+  return `<div class="${cls.join(" ")}" contenteditable="true" spellcheck="false" data-ph="${ph}" data-path="${esc(path)}">${esc(text)}</div>`;
+}
+
+function headBlock(title, tag) {
+  return `<div class="card-h">${esc(title)}${tag ? `<span class="tag">${esc(tag)}</span>` : ""}</div>`;
+}
+
+function renderBlock(b) {
+  const d = S.deal;
+  if (b.type === "meta") {
+    const left = b.left.replace("{meta.accept_date}", dig(d, "meta.accept_date") || "　　年　　月　　日");
+    const right = b.right.replace("{meta.serial}", dig(d, "meta.serial") || "");
+    return `<div class="card"><div class="row" style="grid-template-columns:1fr auto">
+      <k style="background:transparent;border-right:0;font-weight:400;color:var(--ink-2)">${esc(left)}</k>
+      <k style="background:transparent;border-right:0;font-weight:400;color:var(--ink-2);text-align:right">${esc(right)}</k></div></div>`;
+  }
+  if (b.type === "pair") {
+    const cells = b.items.map(([label, path]) =>
+      `<k>${esc(label)}</k><v>${cellHTML(path, dig(d, path))}</v>`).join("");
+    return `<div class="card"><div class="row pairs">${cells}</div></div>`;
+  }
+  if (b.type === "kv") {
+    const rows = b.rows.map(r => {
+      const label = Array.isArray(r) ? r[0] : (r.label || "");
+      const paths = Array.isArray(r) ? [r[1]] : (r.paths || [r.path]);
+      const inner = paths.filter(Boolean).map(p => cellHTML(p, dig(d, p))).join("");
+      return `<div class="row"><k>${esc(label)}</k><v>${inner}</v></div>`;
+    }).join("");
+    return `<div class="card">${rows}</div>`;
+  }
+  if (b.type === "grid") return renderGrid(b);
+  if (b.type === "matrix") return renderMatrix(b);
+  return "";
+}
+
+function renderGrid(b) {
+  const d = S.deal;
+  const cols = b.columns || [];
+  const from = dig(d, b.from) || [];
+  const caption = b.caption_from ? dig(d, b.caption_from) : "";
+  const head = `<tr>${cols.map(c => `<th class="${c.align === "right" ? "r" : c.align === "center" ? "c" : ""}">${esc(c.label || "")}</th>`).join("")}</tr>`;
+
+  if (b.raw_rows) {
+    const h = dig(d, b.head_from) || cols.map(c => c.label || "");
+    const th = `<tr>${h.map(x => `<th>${esc(x)}</th>`).join("")}</tr>`;
+    const body = (Array.isArray(from) ? from : []).map((row, i) =>
+      `<tr>${cols.map((c, j) => `<td>${cellHTML(`${b.from}.${i}.${j}`, row[j])}</td>`).join("")}</tr>`).join("");
+    return `<div class="card">${headBlock(b.title || "对比表")}<div style="padding:6px 12px 12px">
+      ${caption ? `<caption>${esc(caption)}</caption>` : ""}
+      <table class="t"><thead>${th}</thead><tbody>${body}</tbody></table></div></div>`;
+  }
+
+  if (b.subgrid) {
+    const groups = (Array.isArray(from) ? from : []).map((g, gi) => {
+      const rows = dig(g, b.sub_from) || [];
+      const body = rows.map((r, ri) =>
+        `<tr>${cols.map(c => `<td class="${c.align === "right" ? "r" : c.align === "center" ? "c" : ""}">${cellHTML(`${b.from}.${gi}.${b.sub_from}.${ri}.${c.path}`, dig(r, c.path))}</td>`).join("")}</tr>`).join("");
+      const total = b.total_from ? dig(g, b.total_from) : null;
+      const pad = Math.max(0, cols.length - 2);
+      const tr = total == null ? "" :
+        `<tr class="total"><td class="c">合计</td>${'<td></td>'.repeat(pad)}<td class="r">${esc(fmt(total))}</td></tr>`;
+      return `<caption>${esc(dig(g, b.caption_from) || "")}</caption>
+        <table class="t"><thead>${head}</thead><tbody>${body}${tr}</tbody></table>`;
+    }).join("");
+    return `<div class="card">${headBlock(b.title || "客户结构与集中度")}<div style="padding:4px 12px 12px">${groups}</div></div>`;
+  }
+
+  const body = (Array.isArray(from) ? from : []).map((row, i) =>
+    `<tr>${cols.map(c => `<td class="${c.align === "right" ? "r" : c.align === "center" ? "c" : ""}">${cellHTML(`${b.from}.${i}.${c.path}`, dig(row, c.path))}</td>`).join("")}</tr>`).join("");
+  let totalRow = "";
+  if (b.total_from) {
+    const t = dig(d, b.total_from) || {};
+    totalRow = `<tr class="total"><td class="c">${esc(b.total_label || "合计")}</td>${cols.slice(1).map(c => `<td class="${c.align === "right" ? "r" : ""}">${esc(fmt(dig(t, c.path)))}</td>`).join("")}</tr>`;
+  }
+  return `<div class="card">${headBlock(b.title || "明细")}<div style="padding:8px 12px 12px">
+    <table class="t"><thead>${head}</thead><tbody>${body}${totalRow}</tbody></table></div></div>`;
+}
+
+function renderMatrix(b) {
+  const d = S.deal;
+  const header = dig(d, b.header_from) || [];
+  const rows = dig(d, b.from) || [];
+  const th = `<tr><th>${esc(b.first_label || "")}</th>${header.map(h => `<th class="r">${esc(fmt(h))}</th>`).join("")}</tr>`;
+  const body = rows.map((r, i) =>
+    `<tr><td>${esc(r.label || "")}</td>${(r.values || []).map((v, j) =>
+      `<td class="r">${cellHTML(`${b.from}.${i}.values.${j}`, v)}</td>`).join("")}</tr>`).join("");
+  const note = b.note_from ? dig(d, b.note_from) : "";
+  return `<div class="card">${headBlock(b.label || "财务表")}<div style="padding:8px 12px 12px">
+    <table class="t"><thead>${th}</thead><tbody>${body}</tbody></table>
+    ${note ? `<div style="margin-top:8px;font-size:12px;color:var(--ink-3)">${esc(note)}</div>` : ""}</div></div>`;
+}
+
+function renderAll() {
+  const d = S.deal;
+  $("title").textContent = dig(d, "company.name") || d.id;
+  const bits = [
+    ["注册资本", dig(d, "company.registered_capital")],
+    ["成立", dig(d, "company.founded")],
+    ["行业", dig(d, "company.industry")],
+    ["本轮", dig(d, "financing.pre_money") ? `投前 ${dig(d, "financing.pre_money")}` : ""],
+  ].filter(x => x[1]);
+  $("sub").innerHTML = bits.map(([k, v]) => `${esc(k)} <i>·</i> ${esc(v)}`).join(" &nbsp; ");
+  $("sheet").innerHTML = (S.view.blocks || []).map(renderBlock).join("");
+  renderIssues();
+  bindEdit();
+  $("expBtn").disabled = false;
+}
+
+function renderIssues() {
+  const errs = S.issues.filter(i => i.level === "error");
+  const warns = S.issues.filter(i => i.level === "warn");
+  $("errCnt").textContent = errs.length ? `(${errs.length})` : "";
+  const kpi = `<div class="kpi">
+    <div><b style="color:${errs.length ? "var(--clay)" : "var(--moss)"}">${errs.length}</b><span>必须核对</span></div>
+    <div><b style="color:${warns.length ? "var(--brass-ink)" : "var(--moss)"}">${warns.length}</b><span>建议核对</span></div>
+  </div>`;
+  const list = S.issues.length
+    ? S.issues.map(i => `<div class="issue ${i.level}">${esc(i.message)}<div class="p">${esc(i.path || i.code)}</div></div>`).join("")
+    : `<div class="empty">没有发现算术或口径问题。</div>`;
+  const gaps = (S.deal.gaps || []).length
+    ? `<h2 style="margin-top:16px">资料缺口</h2>` + S.deal.gaps.map(g =>
+      `<div class="issue warn">${esc(g.reason)}<div class="p">${esc(g.field)}</div></div>`).join("")
+    : "";
+  $("issues").innerHTML = kpi + list + gaps;
+}
+
+function bindEdit() {
+  document.querySelectorAll("[data-path]").forEach(el => {
+    el.addEventListener("focus", () => { el._v = el.textContent; });
+    el.addEventListener("paste", ev => {
+      ev.preventDefault();
+      const t = (ev.clipboardData || window.clipboardData).getData("text/plain");
+      document.execCommand("insertText", false, t.replace(/\r/g, ""));
+    });
+    el.addEventListener("blur", () => {
+      const now = el.textContent.trim();
+      if (now === (el._v || "").trim()) return;
+      saveField(el.dataset.path, now, el);
+    });
+    el.addEventListener("keydown", ev => {
+      if (ev.key === "Enter" && !ev.shiftKey && !ev.metaKey) { ev.preventDefault(); el.blur(); }
+      if (ev.key === "Escape") { el.textContent = el._v || ""; el.blur(); }
+    });
+  });
+}
+
+async function saveField(path, value, el) {
+  try {
+    const r = await api(`/api/deals/${encodeURIComponent(S.deal.id)}/patch`, {
+      method: "POST", body: JSON.stringify({path, value})
+    });
+    S.deal = r.deal; S.issues = r.issues;
+    el.classList.remove("flag-pending"); el.classList.add("flag-manual");
+    renderIssues(); loadRail(true);
+    toast("已保存");
+  } catch (e) { toast("保存失败：" + e.message); }
+}
+
+async function openDeal(id) {
+  const r = await api(`/api/deals/${encodeURIComponent(id)}`);
+  S.deal = r.deal; S.issues = r.issues || [];
+  renderAll(); loadRail(true);
+}
+
+function loadRail(silent) {
+  api("/api/deals").then(r => {
+    S.deals = r.deals;
+    $("cnt").textContent = r.deals.length ? `${r.deals.length} 个` : "";
+    $("rail").innerHTML = r.deals.map(d => `
+      <button class="deal" aria-current="${S.deal && S.deal.id === d.id}" onclick="openDeal('${esc(d.id)}')">
+        <div class="n">${esc(d.name)}</div>
+        <div class="m">${d.pending ? `<span class="dot warn"></span>${d.pending} 项待确认` : `<span class="dot"></span>${esc((d.updated_at || "").slice(5, 16).replace("T", " "))}`}</div>
+      </button>`).join("") || `<div class="empty">还没有项目</div>`;
+  }).catch(e => { if (!silent) toast("列表读取失败"); });
+}
+
+async function exportDocx() {
+  if (!S.deal) return;
+  $("expBtn").disabled = true;
+  try {
+    const r = await api(`/api/deals/${encodeURIComponent(S.deal.id)}/export`, {
+      method: "POST", body: JSON.stringify({view: "registration"})
+    });
+    const a = document.createElement("a");
+    a.href = r.url; a.download = r.file; document.body.appendChild(a); a.click(); a.remove();
+    toast("已生成 " + r.file);
+  } catch (e) { toast("导出失败：" + e.message); }
+  $("expBtn").disabled = false;
+}
+
+async function loadSample() {
+  const r = await api("/api/sample", {method: "POST", body: "{}"});
+  await boot();
+  toast(r.imported ? `导入 ${r.imported} 个样例项目` : "样例已在库里");
+}
+
+function importJson() {
+  const f = $("file"); f.value = ""; f.click();
+  f.onchange = async () => {
+    const file = f.files[0]; if (!file) return;
+    const text = await file.text();
+    try {
+      const deal = JSON.parse(text);
+      const r = await api("/api/deals", {method: "POST", body: JSON.stringify({deal})});
+      await boot(); await openDeal(r.id);
+      toast("已导入");
+    } catch (e) { toast("JSON 解析失败"); }
+  };
+}
+
+async function reveal() { try { await api("/api/reveal", {method: "POST", body: "{}"}); } catch (e) {} }
+
+/* ---------------- 导入资料 ---------------- */
+let dragN = 0;
+
+function pickDoc() { const f = $("doc"); f.value = ""; f.click(); }
+function onDocPick(el) { if (el.files && el.files[0]) sendDoc(el.files[0]); }
+
+async function sendDoc(file) {
+  const ext = (file.name.split(".").pop() || "").toLowerCase();
+  if (!["docx", "xlsx", "csv", "tsv", "txt", "md"].includes(ext)) {
+    toast("暂不支持 ." + ext + "，请用 docx / xlsx / csv / txt");
+    return;
+  }
+  toast("正在读 " + file.name);
+  const buf = new Uint8Array(await file.arrayBuffer());
+  let bin = "";
+  for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+  try {
+    const r = await api("/api/ingest", {
+      method: "POST",
+      body: JSON.stringify({filename: file.name, b64: btoa(bin), view: "registration",
+                            deal_id: S.deal ? S.deal.id : null})
+    });
+    renderPlan(r.plan);
+  } catch (e) {
+    toast("读不了这个文件：" + e.message.slice(0, 60));
+  }
+}
+
+function preview(v) {
+  if (Array.isArray(v)) return v.map(x => typeof x === "object" ? (x.title || x.name || "") : x).join(" ／ ");
+  return String(v == null ? "" : v).replace(/\n/g, " ");
+}
+
+function renderPlan(plan) {
+  S.plan = plan;
+  const fields = plan.fields.filter(x => x.value !== "" && x.state !== "empty");
+  const badge = {new: "新增", overwrite: "覆盖", same: "相同"};
+  const rowsF = fields.map(x => `
+    <label class="pick">
+      <input type="checkbox" data-f="${esc(JSON.stringify({path: x.path, value: x.value, score: x.score, locator: x.locator, quote: x.quote}))}"
+             ${x.state === "new" ? "checked" : ""}>
+      <span>
+        <span class="to">${esc(x.label)}</span><span class="badge ${x.state}">${badge[x.state] || x.state}</span>
+        ${x.state === "overwrite" ? `<span class="badge">原 ${esc(preview(x.existing)).slice(0, 18)}</span>` : ""}
+        <div class="from">${esc(x.source_label || "—")} · ${esc(x.locator || "")}</div>
+        <div class="val">${esc(preview(x.value))}</div>
+      </span>
+    </label>`).join("") || `<div class="empty">没有认出可填的字段（这份资料可能不是同栏目结构）</div>`;
+
+  const rowsT = plan.tables.map(x => `
+    <label class="pick">
+      <input type="checkbox" data-t="${esc(JSON.stringify({from: x.from, title: x.title, score: x.score, locator: x.locator, sets: x.sets}))}" checked>
+      <span>
+        <span class="to">${esc(x.title)}</span><span class="badge new">${x.rows} 行</span>
+        <div class="from">${esc(x.from)} · ${esc(x.locator)}</div>
+        <div class="val">${esc(x.detail)}</div>
+      </span>
+    </label>`).join("") || `<div class="empty">没有认出可整表搬过来的数据表</div>`;
+
+  const un = plan.unmatched.length
+    ? `<details class="more"><summary>文件里还有 ${plan.unmatched.length} 个栏目，视图里没有对应位置</summary>
+        ${plan.unmatched.map(u => `<div>${esc(u.label)} — ${esc(u.value)}</div>`).join("")}</details>`
+    : "";
+
+  $("modal").innerHTML = `
+    <div class="m-h">
+      <b>${esc(plan.file)}</b>
+      <span>${plan.kind} · ${plan.stats.paragraphs} 段 / ${plan.stats.tables} 张表 · 认出 ${plan.summary.fields} 个字段、${plan.summary.tables} 张表</span>
+    </div>
+    <div class="m-b">
+      <div class="sec"><h3>字段 <em>按当前视图的栏目对位，未勾选的不写入</em></h3>${rowsF}</div>
+      <div class="sec"><h3>表格 <em>整表替换所选栏目，原数据会被覆盖</em></h3>${rowsT}</div>
+      ${un}
+    </div>
+    <div class="m-f">
+      <div class="grow">
+        <label><input type="radio" name="tgt" value="new" checked> 新建项目</label>
+        <label><input type="radio" name="tgt" value="cur" ${S.deal ? "" : "disabled"}>
+          填入当前项目${S.deal ? "（" + esc(dig(S.deal, "company.name") || S.deal.id) + "）" : ""}</label>
+      </div>
+      <button class="btn" onclick="closePlan()">取消</button>
+      <button class="btn primary" onclick="applyPlan()">填入</button>
+    </div>`;
+  $("mask").classList.add("on");
+}
+
+function closePlan() { $("mask").classList.remove("on"); $("modal").innerHTML = ""; }
+
+async function applyPlan() {
+  const fields = [...document.querySelectorAll("[data-f]")].filter(e => e.checked).map(e => JSON.parse(e.dataset.f));
+  const tables = [...document.querySelectorAll("[data-t]")].filter(e => e.checked).map(e => JSON.parse(e.dataset.t));
+  if (!fields.length && !tables.length) { toast("没有勾选任何内容"); return; }
+  const mode = (document.querySelector('input[name="tgt"]:checked') || {}).value;
+  const deal_id = mode === "cur" && S.deal ? S.deal.id : null;
+  try {
+    const r = await api("/api/ingest/apply", {
+      method: "POST",
+      body: JSON.stringify({deal_id, file: S.plan.file, view: "registration", fields, tables})
+    });
+    closePlan();
+    await boot();
+    await openDeal(r.id);
+    toast(r.created ? "已建档，填入 " + r.filled + " 项" : "已填入 " + r.filled + " 项");
+  } catch (e) { toast("写入失败：" + e.message.slice(0, 80)); }
+}
+
+window.addEventListener("dragover", e => {
+  if (e.dataTransfer && [...e.dataTransfer.types].includes("Files")) {
+    e.preventDefault();
+    $("drop").classList.add("on");
+  }
+});
+window.addEventListener("dragleave", e => { if (!e.relatedTarget) $("drop").classList.remove("on"); });
+window.addEventListener("drop", e => {
+  if (!e.dataTransfer || !e.dataTransfer.files.length) return;
+  e.preventDefault();
+  $("drop").classList.remove("on");
+  sendDoc(e.dataTransfer.files[0]);
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape") closePlan(); });
+
+async function boot() {
+  const [views, deals] = await Promise.all([api("/api/views"), api("/api/deals")]);
+  const reg = views.views.find(v => v.id === "registration") || views.views[0];
+  S.view = (await api(`/api/views/${reg.id}`)).view;
+  S.deals = deals.deals;
+  loadRail(true);
+  if (S.deals.length) await openDeal(S.deals[0].id);
+  else { $("sheet").innerHTML = `<div class="card"><div style="padding:24px;color:var(--ink-3)">还没有项目。点左侧「导入 deal.json」，或右上角「载入样例」。</div></div>`; }
+}
+
+boot().catch(e => { $("sheet").innerHTML = `<div class="card"><div style="padding:24px">加载失败：${esc(e.message)}</div></div>`; });
+</script>
+</body>
+</html>
