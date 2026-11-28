@@ -7,43 +7,46 @@
 // 所以这里不复用 market.html 整页（那是一张只能看的市集），自己排两栏：
 // 中「用它」、右「它是什么、长什么样」。
 //
-// 中间能不能开，取决于这条的地址，三种情况都要在界面上写清楚：
-//   · 独立端口的服务（http://127.0.0.1:877x/）→ 直接嵌，可以操作；
-//   · 中台面板（/dash?v=…）和桌面应用 → 中台发了 X-Frame-Options: DENY，
-//     桌面应用也没有网页界面 —— 只能给「打开」+ 上一张实拍图；
-//   · 没在跑 → 没有画面，就直说没在跑，别摆一张会动的假图。
+// 中间能不能开，只有两种情况，界面上都要写清楚：
+//   · 有页面 → **真的嵌进来，能点**。独立端口的服务（http://127.0.0.1:877x/）嵌它自己的
+//     端口；中台自己的面板（`/dash?v=…` 这种相对路径）补成中台地址再嵌 ——
+//     中台以前发 X-Frame-Options: DENY，嵌不进来，2026-11-29 起它对「本机父页面」放行
+//     （frame-ancestors 'self' tauri: http://127.0.0.1:*），于是工作台中间能直接点。
+//   · 没有页面 → 桌面应用没有网页、没在跑就没有画面。中间就空着说清楚，
+//     给「启动」「在浏览器打开」。**不摆截图** —— 截图会过期，而且这里要的是能操作的
+//     那一份，不是它的照片。照片在右栏。
 
 import { h } from "../lib/dom.js";
 import { btn, pagehd, badge, toast, modal, emptyState } from "../components.js";
 import { icon } from "../icons.js";
-import { openUrl } from "../lib/bridge.js";
+import { openUrl, moshanBase, pluginRun } from "../lib/bridge.js";
 import { createNavList, originBadge, KIND } from "./nav-list.js";
 
-const MOSHAN = "http://127.0.0.1:8325"; // 中台的地址：相对路径按它补全
+/* 中台在本机哪个端口，进页时问壳要：端口每次起会顺延（8323 起），
+   前端写死过 8325，换端口那天起所有面板类条目就都补错了地址。 */
+let BASE = "";
 
 const bdg = originBadge;
 
-/** 能不能用 iframe 直接开。
-    判据只有两条：地址是 http(s) 的绝对地址、并且现在真的在跑。
-    · 相对路径（`/dash?v=…`）是中台自己的面板 —— 中台只让自己嵌自己
-      （X-Frame-Options: DENY），嵌不进来；
-    · 没在跑就不嵌 —— 胶水那几条 `127.0.0.1:8790/a/<id>` 的页是它按运行中的
-      窗口现开的，没跑时那条路由是 404，嵌进去只是一张错误页。
-    早先还按 `shape === "desktop"` 把它们挡在外面（当时实测 404），其实那是
-    「没在跑」造成的；跑起来之后它跟普通网页一样能嵌，响应头里也没有 XFO。 */
+/** 相对路径（中台自己的面板）补成绝对地址；绝对地址原样返回；其它返回空。 */
+function withBase(u) {
+  if (/^https?:\/\//i.test(u)) return u;
+  if (u.startsWith("/") && BASE) return BASE + u;
+  return "";
+}
+
+/** 能不能用 iframe 直接开：有地址、并且现在真的在跑。
+    没在跑就不嵌 —— 胶水那几条 `127.0.0.1:8790/a/<id>` 的页是它按运行中的窗口现开的，
+    没跑时那条路由是 404，嵌进去只是一张错误页。 */
 function liveUrl(it) {
-  const u = String((it && it.url) || "").trim();
-  if (!/^https?:\/\//i.test(u)) return "";
-  if (!it.live) return "";
-  return u;
+  if (!it || !it.live) return "";
+  return withBase(String(it.url || "").trim());
 }
 
 /** 「打开」用哪个地址：相对路径补上中台。桌面应用没有网页可开，返回空。 */
 function openUrlOf(it) {
-  const u = String((it && it.url) || "").trim();
-  if (!u) return "";
-  if (it.shape === "desktop") return "";
-  return u.startsWith("/") ? MOSHAN + u : u;
+  if (!it || it.shape === "desktop") return "";
+  return withBase(String(it.url || "").trim());
 }
 
 /* 侧栏那一列是共用组件（见 nav-list.js）：切到模块制作再回来，
@@ -55,8 +58,11 @@ export function mountToolboxNav(slot, inline) {
   if (hookNav) hookNav(slot, inline);
 }
 
-export function viewToolbox() {
+export function viewToolbox(opts = {}) {
   hookNav = null;
+  // `#/toolbox/<id>` 直接落到那一条（MOSHAN_ROUTE=toolbox/ledger 就是这么进来的）：
+  // 调试和「把某一条发给别人看」都用得上，不用每次从头翻列表。
+  const want = (opts && opts.param) || "";
 
   const stageEl = h("section.tbx-col.tbx-stage");
   const infoEl = h("aside.tbx-col.tbx-info");
@@ -100,6 +106,54 @@ export function viewToolbox() {
 
   /* ══ 中：用它 ══════════════════════════════════════════ */
 
+  /** 嵌不进来的那一条：中间空着把话说清楚，能点的一律给按钮。
+      这里不放截图 —— 中间这块的语义是「它本身」，一张过期的照片会假装成它。 */
+  function voidStage(p) {
+    const can = openUrlOf(p);
+    const canStart = !p.live && !!(p.dir || p.manifest);
+    const why = p.shape === "desktop"
+      ? "它是桌面应用，没有能嵌进来的网页界面。"
+      : !String(p.url || "").trim()
+      ? "这一条只登记了名字，没有地址 —— 没有能嵌的页面。"
+      : !p.live
+      ? "它现在没在跑，所以中间没有画面。"
+      : "它的地址不是能嵌进来的那种（既不是 http 地址，也不是中台的面板路径）。";
+
+    return h(
+      "div.tbx-void",
+      null,
+      h("div.tbx-void-hd", null, icon(p.shape === "desktop" ? "monitor" : "box", { size: 26 })),
+      h("h3", null, p.live ? p.name : "它没在跑"),
+      h("p", null, why),
+      h(
+        "p.faint.t-12",
+        null,
+        p.port ? `端口 ${p.port}。` : "",
+        p.shape === "desktop" ? "起开之后它自己有自己的窗口。" : ""
+      ),
+      h(
+        "div.row.gap-2",
+        null,
+        canStart
+          ? btn("启动它", { kind: "primary", size: "sm", iconName: "arrow-right", onclick: () => startIt(p) })
+          : null,
+        can ? btn("在浏览器打开", { kind: canStart ? "ghost" : "primary", size: "sm", iconName: "export", onclick: () => openUrl(can) }) : null,
+        p.source_url ? btn("上游仓库", { size: "sm", kind: "ghost", iconName: "export", onclick: () => openUrl(p.source_url) }) : null
+      )
+    );
+  }
+
+  /** 起一条没在跑的服务，起来之后重扫一遍把它嵌进来。 */
+  async function startIt(p) {
+    const r = await pluginRun(p.id);
+    if (!r || r.ok === false) {
+      toast("启动失败：" + ((r && (r.error || r.message)) || "没有回话"), 3600);
+      return;
+    }
+    toast("已启动，正在重扫…", 1600);
+    await load(true);
+  }
+
   function stagePlugin(p) {
     const url = liveUrl(p);
     const can = openUrlOf(p);
@@ -125,49 +179,19 @@ export function viewToolbox() {
         sandbox: "allow-scripts allow-forms allow-popups allow-downloads allow-same-origin",
         referrerpolicy: "no-referrer",
       });
-      return [bar, frame, h("div.tbx-foot", null, h("span", null, "可以直接在上面点。它跑在自己的端口上，与装配台互不干涉。"), h("span.mono", null, url))];
+      return [
+        bar,
+        frame,
+        h(
+          "div.tbx-foot",
+          null,
+          h("span", null, String(p.url || "").startsWith("/") ? "中台自己的面板，直接在这儿点。" : "可以直接在上面点。它跑在自己的端口上，与装配台互不干涉。"),
+          h("span.mono", null, url)
+        ),
+      ];
     }
 
-    // 开不了：给一张本机上回拍的画面，再给一个「打开」
-    const shot = shotOf(p.id);
-    const why = !String(p.url || "").trim()
-      ? "它没有可打开的地址。"
-      : String(p.url || "").startsWith("/")
-      ? "它渲染在中台里，中台只让自己嵌自己（X-Frame-Options: DENY），装配台嵌不了。"
-      : p.live
-      ? "它正在跑，但这里只能给你上一张画面。"
-      : "它没在跑，所以这里没有实时画面。";
-
-    return [
-      bar,
-      h(
-        "div.tbx-hold",
-        null,
-        shot
-          ? h("button.tbx-hold-img", { type: "button", onclick: () => bigPic(shot, p.name) }, h("img", { src: shot, alt: p.name }))
-          : h("div.tbx-hold-none", null, icon("monitor", { size: 30 }), h("span", null, p.live ? "没拍过它的画面" : "它现在没在跑")),
-        h(
-          "div.tbx-hold-tx",
-          null,
-          h("p", null, why),
-          h(
-            "p.faint.t-12",
-            null,
-            p.live ? "它正在跑，只是画面进不来。" : "它没在跑，所以这里没有实时画面。",
-            p.port ? ` 端口 ${p.port}。` : ""
-          ),
-          h(
-            "div.row.gap-2",
-            null,
-            can ? btn("在浏览器打开", { kind: "primary", size: "sm", iconName: "export", onclick: () => openUrl(can) }) : null,
-            shot ? btn("看大图", { size: "sm", kind: "ghost", iconName: "img", onclick: () => bigPic(shot, p.name) }) : null,
-            p.source_url
-              ? btn("上游仓库", { size: "sm", kind: "ghost", iconName: "export", onclick: () => openUrl(p.source_url) })
-              : null
-          )
-        )
-      ),
-    ];
+    return [bar, voidStage(p)];
   }
 
   function stageCatalog(e) {
@@ -254,8 +278,6 @@ export function viewToolbox() {
     }
     return out;
   }
-
-  const shotOf = (id) => (shotsOf(id)[0] || {}).u || "";
 
   function bigPic(src, name) {
     modal({
@@ -489,7 +511,18 @@ export function viewToolbox() {
   stageEl.replaceChildren(h("div.tbx-bar", null, h("div.tbx-bar-t", null, h("b", null, "载入中"))));
   infoEl.replaceChildren(h("div.tbx-none", null, "—"));
 
-  setTimeout(() => load(false), 0);
+  // 先把中台地址问到再取数：面板类条目（/dash?…）要它才补得成能嵌的绝对地址，
+  // 否则第一次画出来是「没有地址」，得等下一次重画才正常。
+  const boot = moshanBase()
+    .then((b) => {
+      if (b) BASE = b;
+    })
+    .catch(() => {})
+    .then(() => load(false))
+    .then(() => {
+      if (want && nav.find(want)) nav.select(want);
+    });
+  void boot;
 
   return h("div.wrap.tbx", null, head, bodyEl);
 }

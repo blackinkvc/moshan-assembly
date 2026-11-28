@@ -195,6 +195,17 @@ export async function toolboxData(refresh = false) {
   };
 }
 
+/** 中台在本机的地址（`http://127.0.0.1:<local_port>`）。
+    端口每次起会顺延，所以问壳要，别在前端写死 —— 写死的那份早在换端口那天就错了。 */
+export async function moshanBase() {
+  if (!isTauri) return "";
+  try {
+    return await invoke("moshan_base_url");
+  } catch {
+    return "";
+  }
+}
+
 /** 挂到中台：把一条现成入口写成中台侧栏的一行（走 /api/apps/add）。
     桌面版才有：浏览器里没有本地凭据，也没有落盘的路。 */
 export async function makerPush(name, url) {

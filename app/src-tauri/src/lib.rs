@@ -209,11 +209,46 @@ fn maker_html(refresh: bool) -> Result<serde_json::Value, String> {
     Ok(json!({ "html": html, "stats": maker_stats(&root), "note": note }))
 }
 
-fn moshan_token() -> Option<String> {
-    let home = std::env::var("HOME").ok()?;
+fn moshan_cfg() -> serde_json::Value {
+    let home = match std::env::var("HOME") {
+        Ok(h) => h,
+        Err(_) => return json!({}),
+    };
     let p = PathBuf::from(home).join("Library/Application Support/Moshan/config.json");
-    let v: serde_json::Value = serde_json::from_str(&fs::read_to_string(p).ok()?).ok()?;
-    v.get("token").and_then(|x| x.as_str()).map(|s| s.to_string())
+    serde_json::from_str(&fs::read_to_string(p).unwrap_or_default()).unwrap_or(json!({}))
+}
+
+fn moshan_token() -> Option<String> {
+    moshan_cfg().get("token").and_then(|x| x.as_str()).map(|s| s.to_string())
+}
+
+/// 中台在本机哪个端口上 —— **读配置，不写死**。
+///
+/// 端口是 launcher 每次起来现挑的（8323 起，被占就顺延），配置文件跟着改。
+/// 这里早先写死过 8325，后来它换到 8323，「挂到中台」「装包进中台」就一直静默失败：
+/// 请求打到没人听的端口上，`curl` 返回空串，界面只显示一句没头没尾的错。
+/// 现在按 local_port → plain_port → port 的顺序试，第一个真能连上的就是它。
+fn moshan_base() -> String {
+    let cfg = moshan_cfg();
+    for k in ["local_port", "plain_port", "port"] {
+        let Some(port) = cfg.get(k).and_then(|v| v.as_u64()) else { continue };
+        if port_alive(port as i64) {
+            return format!("http://127.0.0.1:{port}");
+        }
+    }
+    // 一个都不通：仍然给出配置里那个（界面拿它拼地址，报错也让人看得出是哪台没起）。
+    for k in ["local_port", "plain_port", "port"] {
+        if let Some(port) = cfg.get(k).and_then(|v| v.as_u64()) {
+            return format!("http://127.0.0.1:{port}");
+        }
+    }
+    "http://127.0.0.1:8323".to_string()
+}
+
+/// 前端要知道中台地址：面板类条目（`/dash?v=…`）是相对路径，得补成绝对地址才嵌得进来。
+#[tauri::command]
+fn moshan_base_url() -> String {
+    moshan_base()
 }
 
 /// 推送：把一条现成的入口推到墨山中台侧栏（走中台自己的 /api/apps/add）。
@@ -226,13 +261,14 @@ fn maker_push(name: String, url: String) -> Result<serde_json::Value, String> {
     let tok = moshan_token().ok_or("找不到墨山的 token（Application Support/Moshan/config.json）")?;
     let body = json!({ "text": url, "name": name }).to_string();
     let hdr = format!("x-token: {tok}");
+    let api = format!("{}/api/apps/add", moshan_base());
     let out = Command::new("curl")
         .args([
             "-s", "-m", "8", "-X", "POST",
             "-H", &hdr,
             "-H", "content-type: application/json",
             "-d", &body,
-            "http://127.0.0.1:8325/api/apps/add",
+            &api,
         ])
         .output()
         .map_err(|e| format!("调不动 curl：{e}"))?;
@@ -396,13 +432,14 @@ fn plugin_install(id: String) -> Result<serde_json::Value, String> {
         .ok_or("找不到墨山的 token（Application Support/Moshan/config.json）")?;
     let body = json!({ "url": url }).to_string();
     let hdr = format!("x-token: {tok}");
+    let api = format!("{}/api/pack/install-url", moshan_base());
     let out = Command::new("curl")
         .args([
             "-s", "-m", "30", "-X", "POST",
             "-H", &hdr,
             "-H", "content-type: application/json",
             "-d", &body,
-            "http://127.0.0.1:8325/api/pack/install-url",
+            &api,
         ])
         .output()
         .map_err(|e| format!("调不动 curl：{e}"))?;
@@ -784,6 +821,7 @@ pub fn run() {
             save_file,
             maker_html,
             maker_push,
+            moshan_base_url,
             plugin_list,
             plugin_run,
             plugin_stop,
