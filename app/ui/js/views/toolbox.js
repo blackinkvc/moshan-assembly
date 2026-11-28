@@ -19,7 +19,7 @@
 import { h } from "../lib/dom.js";
 import { btn, pagehd, badge, toast, modal, emptyState } from "../components.js";
 import { icon } from "../icons.js";
-import { openUrl, moshanConn, pluginRun } from "../lib/bridge.js";
+import { openUrl, moshanConn, pluginRun, glueLaunch } from "../lib/bridge.js";
 import { createNavList, originBadge, KIND } from "./nav-list.js";
 
 /* 中台在本机哪个端口、令牌是什么，进页时问壳要：端口每次起会顺延（8323 起），
@@ -45,11 +45,14 @@ function plainUrl(u) {
   return String(u || "").replace(/([?&])k=[^&#]*/g, "$1").replace(/[?&](?=#|$)/, "");
 }
 
-/** 能不能用 iframe 直接开：有地址、并且现在真的在跑。
-    没在跑就不嵌 —— 胶水那几条 `127.0.0.1:8790/a/<id>` 的页是它按运行中的窗口现开的，
-    没跑时那条路由是 404，嵌进去只是一张错误页。 */
+/** 能不能用 iframe 直接开。
+    两个条件：有能嵌的地址、并且现在真的在跑。
+    · 桌面应用不嵌 —— 它的地址是胶水那条 `/a/<id>` 的观看页（每 1.2 秒换一张截图），
+      摆进来就是「中间放截图」，而且它自己判定没窗口时会写「应用未运行」，跟左边的
+      「运行中」打架。桌面应用能点的只有「切到前台」，走 glueLaunch。
+    · 没在跑就不嵌 —— 胶水那条路由是按运行中的窗口现开的，嵌进去只是一张错误页。 */
 function liveUrl(it) {
-  if (!it || !it.live) return "";
+  if (!it || !it.live || it.shape === "desktop") return "";
   return withBase(String(it.url || "").trim());
 }
 
@@ -120,33 +123,44 @@ export function viewToolbox(opts = {}) {
       这里不放截图 —— 中间这块的语义是「它本身」，一张过期的照片会假装成它。 */
   function voidStage(p) {
     const can = openUrlOf(p);
-    const canStart = !p.live && !!(p.dir || p.manifest);
+    const desk = p.shape === "desktop";
+    const canStart = !desk && !p.live && !!(p.dir || p.manifest);
     const noAddr = !String(p.url || "").trim();
-    const why = p.shape === "desktop"
-      ? "它是桌面应用，没有能嵌进来的网页界面。"
+    const why = desk
+      ? p.live
+        ? "它正开在桌面上（自己一个窗口），不是网页，进不来。要它露面，点「切到前台」。"
+        : "它是桌面应用，现在没打开。点下面的按钮，它会在桌面上出现。"
       : noAddr
       ? "这一条只登记了名字，没有地址 —— 没有能嵌的页面。"
       : !p.live
       ? "它现在没在跑，所以中间没有画面。"
       : "它的地址不是能嵌进来的那种（既不是 http 地址，也不是中台的面板路径）。";
     // 标题只说这一条现在是什么状态：没地址的别写成「没在跑」，那是两回事
-    const head = noAddr ? "没有能打开的地址" : p.live && p.shape !== "desktop" ? p.name : "它没在跑";
+    const head = desk ? p.name : noAddr ? "没有能打开的地址" : p.live ? p.name : "它没在跑";
 
     return h(
       "div.tbx-void",
       null,
-      h("div.tbx-void-hd", null, icon(p.shape === "desktop" ? "monitor" : "box", { size: 26 })),
+      h("div.tbx-void-hd", null, icon(desk ? "monitor" : "box", { size: 26 })),
       h("h3", null, head),
       h("p", null, why),
       h(
         "p.faint.t-12",
         null,
         p.port ? `端口 ${p.port}。` : "",
-        p.shape === "desktop" ? "起开之后它自己有自己的窗口。" : ""
+        desk ? (p.live ? "运行中 · 自己的窗口在自己的位置上。" : "") : ""
       ),
       h(
         "div.row.gap-2",
         null,
+        desk
+          ? btn(p.live ? "切到前台" : "在桌面上打开", {
+              kind: "primary",
+              size: "sm",
+              iconName: "export",
+              onclick: () => bringUp(p),
+            })
+          : null,
         canStart
           ? btn("启动它", { kind: "primary", size: "sm", iconName: "arrow-right", onclick: () => startIt(p) })
           : null,
@@ -154,6 +168,20 @@ export function viewToolbox(opts = {}) {
         p.source_url ? btn("上游仓库", { size: "sm", kind: "ghost", iconName: "export", onclick: () => openUrl(p.source_url) }) : null
       )
     );
+  }
+
+  /** 桌面应用只有一件事可做：把它叫到前台（或第一次拉起）。交给炼化的胶水服务做，
+      装配台不另记一套进程 —— 两边各记一套，迟早吵架。 */
+  async function bringUp(p) {
+    try {
+      const r = await glueLaunch(p.id);
+      const line = ((r && r.lines) || [])[0] || "已叫它上来";
+      toast(line, 2200);
+    } catch (e) {
+      toast("叫不动它：" + ((e && (e.message || e)) || "胶水服务没应答"), 3600);
+      return;
+    }
+    setTimeout(() => paintStage(true), 900);
   }
 
   /** 起一条没在跑的服务，起来之后重扫一遍把它嵌进来。 */

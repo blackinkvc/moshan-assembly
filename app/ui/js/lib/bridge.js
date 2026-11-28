@@ -265,6 +265,14 @@ export async function pluginStop(id) {
   return invoke("plugin_stop", { id });
 }
 
+/** 把一条桌面应用叫到前台（跑着的切过去，没跑的就拉起）。
+    桌面应用没有网页界面，装配台能做的只有这一件事 —— 交给炼化的胶水服务（8790），
+    它认得每条的形状（.app / xcode / electron），装配台不另记一套。 */
+export async function glueLaunch(id) {
+  if (!isTauri) throw new Error("浏览器预览里叫不起来，用桌面版");
+  return invoke("glue_launch", { id });
+}
+
 /** 装进中台：把包地址交给中台的 /api/pack/install-url，装包逻辑只有那一份。 */
 export async function pluginInstall(id) {
   if (!isTauri) return { ok: false, error: "浏览器预览里装不了，用桌面版" };

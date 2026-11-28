@@ -370,6 +370,25 @@ fn plugin_stop(id: String) -> Result<serde_json::Value, String> {
     Ok(json!({ "ok": true, "message": out }))
 }
 
+/// 把一条桌面应用叫到前台（跑着的切过去，没跑的就拉起）。
+///
+/// 桌面应用没有网页界面 —— 中间那栏再嵌也只是嵌一张「每 1.2 秒换一张截图」的观看页，
+/// 看着像它、点不动。能做的只有「切到前台」这一件事，交给炼化的胶水服务（8790）：
+/// 它认得上游形状（.app / xcode / electron），装配台不另记一套进程状态。
+#[tauri::command]
+fn glue_launch(id: String) -> Result<serde_json::Value, String> {
+    let url = format!("http://127.0.0.1:8790/api/launch/{id}");
+    let out = Command::new("curl")
+        .args(["-s", "-m", "20", "-X", "POST", &url])
+        .output()
+        .map_err(|e| format!("跑不起来 curl：{e}"))?;
+    let raw = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if raw.is_empty() {
+        return Err("胶水服务没应答（8790 没起？）".into());
+    }
+    serde_json::from_str(&raw).map_err(|_| format!("看不懂胶水的回话：{raw}"))
+}
+
 /// 把仓库里的包临时端到 127.0.0.1，只服务一次就关。
 ///
 /// 中台的装包接口只收 http(s)，而包本来就在本机 —— 线上托管下线之后，
@@ -828,6 +847,7 @@ pub fn run() {
             plugin_list,
             plugin_run,
             plugin_stop,
+            glue_launch,
             plugin_install,
             plugin_index,
             plugin_new,
