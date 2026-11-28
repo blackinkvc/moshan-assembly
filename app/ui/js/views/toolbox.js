@@ -19,20 +19,30 @@
 import { h } from "../lib/dom.js";
 import { btn, pagehd, badge, toast, modal, emptyState } from "../components.js";
 import { icon } from "../icons.js";
-import { openUrl, moshanBase, pluginRun } from "../lib/bridge.js";
+import { openUrl, moshanConn, pluginRun } from "../lib/bridge.js";
 import { createNavList, originBadge, KIND } from "./nav-list.js";
 
-/* 中台在本机哪个端口，进页时问壳要：端口每次起会顺延（8323 起），
+/* 中台在本机哪个端口、令牌是什么，进页时问壳要：端口每次起会顺延（8323 起），
    前端写死过 8325，换端口那天起所有面板类条目就都补错了地址。 */
 let BASE = "";
+let TOK = "";
 
 const bdg = originBadge;
 
-/** 相对路径（中台自己的面板）补成绝对地址；绝对地址原样返回；其它返回空。 */
+/** 相对路径（中台自己的面板）补成绝对地址并带上令牌；绝对地址原样返回；其它返回空。
+    为什么带令牌：面板页从 `?k=` 收一次、存进 localStorage，之后它自己的 `/api/*`
+    才带得上 `x-token`。不带的话页面能打开、卡片一直「读取中」—— 那是 401，不是慢。 */
 function withBase(u) {
   if (/^https?:\/\//i.test(u)) return u;
-  if (u.startsWith("/") && BASE) return BASE + u;
-  return "";
+  if (!u.startsWith("/") || !BASE) return "";
+  const [head, hash] = (BASE + u).split("#");
+  const url = TOK ? head + (head.includes("?") ? "&" : "?") + "k=" + encodeURIComponent(TOK) : head;
+  return hash ? url + "#" + hash : url;
+}
+
+/** 显示用的地址：把令牌抹掉，别把它印在页脚上。 */
+function plainUrl(u) {
+  return String(u || "").replace(/([?&])k=[^&#]*/g, "$1").replace(/[?&](?=#|$)/, "");
 }
 
 /** 能不能用 iframe 直接开：有地址、并且现在真的在跑。
@@ -111,19 +121,22 @@ export function viewToolbox(opts = {}) {
   function voidStage(p) {
     const can = openUrlOf(p);
     const canStart = !p.live && !!(p.dir || p.manifest);
+    const noAddr = !String(p.url || "").trim();
     const why = p.shape === "desktop"
       ? "它是桌面应用，没有能嵌进来的网页界面。"
-      : !String(p.url || "").trim()
+      : noAddr
       ? "这一条只登记了名字，没有地址 —— 没有能嵌的页面。"
       : !p.live
       ? "它现在没在跑，所以中间没有画面。"
       : "它的地址不是能嵌进来的那种（既不是 http 地址，也不是中台的面板路径）。";
+    // 标题只说这一条现在是什么状态：没地址的别写成「没在跑」，那是两回事
+    const head = noAddr ? "没有能打开的地址" : p.live && p.shape !== "desktop" ? p.name : "它没在跑";
 
     return h(
       "div.tbx-void",
       null,
       h("div.tbx-void-hd", null, icon(p.shape === "desktop" ? "monitor" : "box", { size: 26 })),
-      h("h3", null, p.live ? p.name : "它没在跑"),
+      h("h3", null, head),
       h("p", null, why),
       h(
         "p.faint.t-12",
@@ -186,7 +199,7 @@ export function viewToolbox(opts = {}) {
           "div.tbx-foot",
           null,
           h("span", null, String(p.url || "").startsWith("/") ? "中台自己的面板，直接在这儿点。" : "可以直接在上面点。它跑在自己的端口上，与装配台互不干涉。"),
-          h("span.mono", null, url)
+          h("span.mono", null, plainUrl(url))
         ),
       ];
     }
@@ -513,9 +526,10 @@ export function viewToolbox(opts = {}) {
 
   // 先把中台地址问到再取数：面板类条目（/dash?…）要它才补得成能嵌的绝对地址，
   // 否则第一次画出来是「没有地址」，得等下一次重画才正常。
-  const boot = moshanBase()
-    .then((b) => {
-      if (b) BASE = b;
+  const boot = moshanConn()
+    .then((c) => {
+      BASE = c.base || "";
+      TOK = c.token || "";
     })
     .catch(() => {})
     .then(() => load(false))

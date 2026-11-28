@@ -246,9 +246,12 @@ fn moshan_base() -> String {
 }
 
 /// 前端要知道中台地址：面板类条目（`/dash?v=…`）是相对路径，得补成绝对地址才嵌得进来。
+/// 顺带把令牌交出去 —— 中台的面板页要从 `?k=` 收一次令牌（收进 localStorage 的
+/// `pocket_token`），之后它自己的 `/api/*` 才带得上 `x-token`。不给的话页面能打开，
+/// 卡片一直停在「读取中」：那是 401，不是慢。
 #[tauri::command]
-fn moshan_base_url() -> String {
-    moshan_base()
+fn moshan_conn() -> serde_json::Value {
+    json!({ "base": moshan_base(), "token": moshan_token().unwrap_or_default() })
 }
 
 /// 推送：把一条现成的入口推到墨山中台侧栏（走中台自己的 /api/apps/add）。
@@ -821,7 +824,7 @@ pub fn run() {
             save_file,
             maker_html,
             maker_push,
-            moshan_base_url,
+            moshan_conn,
             plugin_list,
             plugin_run,
             plugin_stop,

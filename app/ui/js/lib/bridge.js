@@ -195,14 +195,16 @@ export async function toolboxData(refresh = false) {
   };
 }
 
-/** 中台在本机的地址（`http://127.0.0.1:<local_port>`）。
-    端口每次起会顺延，所以问壳要，别在前端写死 —— 写死的那份早在换端口那天就错了。 */
-export async function moshanBase() {
-  if (!isTauri) return "";
+/** 中台在本机的地址与令牌（`{ base, token }`）。
+    端口每次起会顺延，所以问壳要，别在前端写死 —— 写死的那份早在换端口那天就错了；
+    令牌是给面板页用的：它要从 `?k=` 收一次，之后自己的 `/api/*` 才带得上 `x-token`。 */
+export async function moshanConn() {
+  if (!isTauri) return { base: "", token: "" };
   try {
-    return await invoke("moshan_base_url");
+    const c = await invoke("moshan_conn");
+    return { base: (c && c.base) || "", token: (c && c.token) || "" };
   } catch {
-    return "";
+    return { base: "", token: "" };
   }
 }
 
