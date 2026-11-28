@@ -95,6 +95,21 @@ def resolve() -> dict:
     }
 
 
+def ensure_exec(exe: str) -> None:
+    """真程序是二进制或 .sh 时，补上执行位。
+
+    zip 不存 Unix 权限位，中台解包也只写内容（见 pluginpack.unpack_zip），
+    所以一个 Rust 插件装进中台后，二进制是 644 —— 一点开就是 Permission denied，
+    而用户看不到终端，只会觉得「装上了但打不开」。在这里兜一次。
+    """
+    if os.access(exe, os.X_OK) or not os.path.isfile(exe):
+        return
+    try:
+        os.chmod(exe, os.stat(exe).st_mode | 0o755)
+    except OSError:
+        pass
+
+
 def main() -> None:
     r = resolve()
     if "--resolve" in sys.argv[1:]:
@@ -127,6 +142,7 @@ def main() -> None:
 
     try:
         os.chdir(HERE)
+        ensure_exec(exe)
         os.execvpe(exe, [exe] + cmd[1:], env)
     except FileNotFoundError:
         raise SystemExit("找不到要执行的程序：%s" % exe)
