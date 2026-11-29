@@ -27,6 +27,7 @@ import { viewTrial } from "./views/trial.js";
 import { viewPack } from "./views/pack.js";
 import { viewWip } from "./views/wip.js";
 import { viewMaker, mountMakerNav } from "./views/maker.js";
+import { viewRefine } from "./views/refine.js";
 import { viewPlugins, mountPluginsNav } from "./views/plugins.js";
 import { viewToolbox, mountToolboxNav } from "./views/toolbox.js";
 import { flowView, mountFlowNav } from "./views/flow.js";
@@ -36,11 +37,14 @@ import { flowView, mountFlowNav } from "./views/flow.js";
 //   装配        —— 一条从场景开始的流水线，加上中途存下的草稿；
 //   资源        —— 手头已经有的模块，独立于这一次装配（所以不排在步骤里，
 //                  否则会让人以为必须先走一遍）。
+//                  两栏各管一头：顷刻炼化是**别人的项目**拆开炼化（页面由 refine
+//                  在 8790 上提供），模块制作是**自己的模块** —— 本机装着的、
+//                  以及仓库里还没装的。
 const NAV = [
   { id: "home", nm: "装配台", ico: "shell" },
   { grp: "装配", id: "scenes", nm: "场景", ico: "layers" },
   { grp: "装配", id: "drafts", nm: "草稿箱", ico: "clock" },
-  { grp: "资源", id: "plugins", nm: "插件", ico: "plug" },
+  { grp: "资源", id: "refine", nm: "顷刻炼化", ico: "spark" },
   { grp: "资源", id: "maker", nm: "模块制作", ico: "box" },
 ];
 
@@ -64,6 +68,7 @@ const CRUMB = {
   trial: "试用",
   pack: "打包",
   maker: "模块制作",
+  refine: "顷刻炼化",
   plugins: "插件",
   toolbox: "工作台",
 };
@@ -237,7 +242,7 @@ function renderNav() {
 /* 侧栏是「装配台 / 装配 / 资源」三组，面包屑得跟它说同一件事：
    顶层页面（装配台、场景、模块制作、草稿箱）只写自己，不再挂一个「装配台 ›」；
    只有从场景展开的那条八步流水线，才写成「装配 › 当前步」。 */
-const TOP_LEVEL = new Set(["home", "scenes", "maker", "drafts", "plugins", "toolbox"]);
+const TOP_LEVEL = new Set(["home", "scenes", "maker", "drafts", "refine", "plugins", "toolbox"]);
 
 function renderCrumb() {
   const { name, param } = parse();
@@ -270,7 +275,7 @@ function commands() {
   const list = [
     { grp: "页面", nm: "装配台", ico: "shell", run: () => go("home") },
     { grp: "页面", nm: "场景", ico: "layers", run: () => go("scenes") },
-    { grp: "页面", nm: "插件", ico: "plug", run: () => go("plugins") },
+    { grp: "页面", nm: "顷刻炼化", ico: "spark", run: () => go("refine") },
     { grp: "页面", nm: "模块制作", ico: "box", run: () => go("maker") },
     { grp: "页面", nm: "工作台", ico: "tool", run: () => go("toolbox") },
     { grp: "页面", nm: "草稿箱", ico: "clock", run: () => go("drafts") },
@@ -526,6 +531,10 @@ async function boot() {
   register("pack", flowView("pack", viewPack), mountFlowNav);
   register("drafts", viewDrafts, mountDraftsNav);
   register("maker", viewMaker, mountMakerNav);
+  register("refine", viewRefine);
+  // 「插件」那一页已经不挂在导航上了：别人的项目归「顷刻炼化」，
+  // 自己的仓库归「模块制作 → 仓库」。hash 里还留着 #/plugins 的老链接能开，
+  // 只是没有入口 —— 该退休的是入口，不是那份代码。
   register("plugins", viewPlugins, mountPluginsNav);
   register("toolbox", viewToolbox, mountToolboxNav);
   start(viewEl, viewWip);

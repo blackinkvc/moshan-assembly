@@ -1,0 +1,22 @@
+{
+ "schema": "moshan.plugin/1",
+ "id": "llmcost",
+ "name": "Token 价格追踪",
+ "version": "2.0.0",
+ "summary": "大模型 API / 套餐 / 本地部署 三维度成本追踪，含多源交叉核验",
+ "note": "Swift 重写版：主表、套餐折算、本地成本、交叉核验与调价 diff 已迁完；图表/价格史/榜单待迁",
+ "category": "workbench",
+ "glyph": "llmcost",
+ "group": "other",
+ "kind": "service",
+ "entry": "run.command",
+ "port": 8776,
+ "url": "http://127.0.0.1:8776/",
+ "ping": "/api/ping",
+ "data_env": "LLMCOST_DIR",
+ "data_default": "~/Documents/AI项目/13-算价",
+ "open": "embed",
+ "nav": { "show": true, "group": "other", "order": 40 },
+ "requires": {},
+ "store": { "tags": ["算价", "token", "成本", "swift"] }
+}

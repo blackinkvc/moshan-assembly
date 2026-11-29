@@ -18,6 +18,7 @@ import { icon } from "../icons.js";
 import { makerHtml, makerPush, openUrl } from "../lib/bridge.js";
 import { createNavList, originBadge } from "./nav-list.js";
 import { createBench } from "./bench.js";
+import { createWarehouse } from "./warehouse.js";
 
 const MOSHAN = "http://127.0.0.1:8325"; // 中台的地址：本机条目的相对路径按它补全
 
@@ -39,11 +40,33 @@ export function viewMaker() {
     sandbox: "allow-same-origin allow-scripts allow-forms allow-popups",
   });
 
-  /* 中间与右栏也交给工作区外壳（views/bench.js）：这一页只有一张签（就是这份市场页），
-     右栏说选中的这一条是什么，底边一条运行状态。 */
+  /* 中间与右栏也交给工作区外壳（views/bench.js）。这一页两张签：
+
+       「本机」  装着的东西摆成一张台子（market.html）
+       「仓库」  还没装的从哪来 —— 装到本机 / 装进中台 / 起测试
+
+     第二张原来是「插件」那一整页。那一页现在已经让给「顷刻炼化」（别人的项目），
+     仓库这套是「自己的东西怎么装下来」，跟着模块制作走更顺：一个管本机装着什么，
+     一个管还没装的从哪来，本来就是一回事的两头。 */
+
+  let wh = null; // 「仓库」那张签，下面才建 —— onActivate 里要按当前签分开画右栏
+
+  const isRepo = (t) => !!t && String(t.key).indexOf("maker:repo") === 0;
+
   const bench = createBench({
     key: "maker",
     empty: { iconName: "box", title: "模块制作", desc: "这一页就一张台子。" },
+    onActivate: (t) => {
+      if (isRepo(t)) {
+        if (wh) {
+          wh.load(false);
+          bench.setInfo(wh.infoNode());
+          bench.setStatus(wh.statusNodes());
+        }
+        return;
+      }
+      syncPick();
+    },
   });
 
   const inlineSlot = h("div.tbx-inline-slot");
@@ -181,8 +204,9 @@ export function viewMaker() {
   }
 
   /* 按钮能不能按，取决于里面选了什么。不能按时把原因写在提示里，
-     而不是按下去再弹一句「没有地址」—— 那是把问题推给用户去猜。 */
-  const syncPick = () => {
+     而不是按下去再弹一句「没有地址」—— 那是把问题推给用户去猜。
+     写成函数声明而不是 const：onActivate 可能在很早就被叫到，那时这个还没赋值。 */
+  function syncPick() {
     const { tab, id, it } = look();
     const url = urlOf(it);
     let why = "";
@@ -193,7 +217,7 @@ export function viewMaker() {
     pickBtn.dataset.tip = why || "把选中的这一条写成中台侧栏的一行";
     paintInfo(tab, it);
     paintStatus(tab, it);
-  };
+  }
 
   const bind = () => {
     const d = doc();
@@ -271,6 +295,25 @@ export function viewMaker() {
     onReload: () => load(true),
   });
 
+  /* 「仓库」这张签：原来的插件页整套装 / 跑能力。列表摆在这张签里，
+     选中的详情走右栏（bench.infoEl），底栏一条状态 —— 跟本机那张签同一套外壳。 */
+  wh = createWarehouse({
+    onChange: () => {
+      if (isRepo(bench.active())) {
+        bench.setInfo(wh.infoNode());
+        bench.setStatus(wh.statusNodes());
+      }
+    },
+  });
+  bench.open({
+    key: "maker:repo",
+    title: "仓库",
+    render: () => wh.el,
+    onReload: () => wh.load(true),
+  });
+  // 上面两张签开完，回到默认那张：进来先看见台子，不是仓库
+  bench.activate("maker:main");
+
   // 切页回来时 iframe 是新的，面板得重填；列表也是新实例，得让它自己取一次数
   // （同一份 PAGE 缓存，不会多读一遍文件）。谁先到都行：bind() 里还会再同步一次选中。
   if (cache) paint(cache);
@@ -281,7 +324,9 @@ export function viewMaker() {
     null,
     pagehd({
       title: "模块制作",
-      lead: "本机装着的东西都在侧栏：炼化来的、自己写的、只登记地址的。选一条，中间是它的预览和说明，右边是它从哪个项目来。",
+      lead:
+        "两张签：「本机」是装着的东西 —— 炼化来的、自己写的、只登记地址的，选一条看它的预览和来源；" +
+        "「仓库」是还没装的从哪来 —— 装到本机、装进中台、起个测试实例。",
       aside: h("div.row.gap-2", null, say, scanBtn, pickBtn),
     }),
     bodyEl,

@@ -3,7 +3,7 @@ export default {
  "schema": "moshan.store/1",
  "name": "墨山插件仓库",
  "note": "由 tools/pluginctl.py index 生成，别手改",
- "updated_at": "2026-11-29T18:07:51+08:00",
+ "updated_at": "2026-11-29T22:28:47+08:00",
  "repo": "/Users/pamphile/WorkBuddy/spaces/2026_11_24_16-30-17",
  "repo_url": "https://github.com/blackinkvc/moshan-assembly",
  "categories": [
@@ -42,6 +42,32 @@ export default {
  ],
  "plugins": [
   {
+   "id": "llmcost",
+   "name": "Token 价格追踪",
+   "version": "2.0.0",
+   "summary": "大模型 API / 套餐 / 本地部署 三维度成本追踪，含多源交叉核验",
+   "category": "workbench",
+   "category_name": "工作台",
+   "kind": "service",
+   "port": 8776,
+   "dev_port": null,
+   "installed": true,
+   "data_default": "~/Documents/AI项目/13-算价",
+   "tags": [
+    "算价",
+    "token",
+    "成本",
+    "swift"
+   ],
+   "shots": [],
+   "pack": "plugins/_packs/llmcost-2.0.0.moshanplug",
+   "path": "plugins/workbench/llmcost",
+   "sha256": "62c318146bedf3dcdf91b86c5b4a1c11871ff9ea520ee2fdb56a57e0dfc34124",
+   "size": 151249,
+   "source": "https://github.com/blackinkvc/moshan-assembly/tree/main/plugins/workbench/llmcost",
+   "updated_at": "2026-11-29T22:28:47+08:00"
+  },
+  {
    "id": "equity",
    "name": "股权项目台",
    "version": "0.2.0",
@@ -66,7 +92,7 @@ export default {
    "sha256": "cf72de82e4de7358a579114e24c2d982586a268e06a7b4d0cbde141313108314",
    "size": 60341,
    "source": "https://github.com/blackinkvc/moshan-assembly/tree/main/plugins/workbench/equity",
-   "updated_at": "2026-11-29T18:07:51+08:00"
+   "updated_at": "2026-11-29T22:28:47+08:00"
   },
   {
    "id": "refine",
@@ -91,7 +117,7 @@ export default {
    "sha256": "30338a4f5e695f3a467877ade8c7a3107e1d083a5fc223591e08b84485a10f1a",
    "size": 5567,
    "source": "https://github.com/blackinkvc/moshan-assembly/tree/main/plugins/workbench/refine",
-   "updated_at": "2026-11-29T18:07:51+08:00"
+   "updated_at": "2026-11-29T22:28:47+08:00"
   }
  ]
 };
