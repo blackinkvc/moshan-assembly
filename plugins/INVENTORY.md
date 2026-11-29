@@ -16,7 +16,7 @@
 | `refine` | 顷刻炼化 | `_插件/refine` | 1 个 py | 在仓库 | 输入 GitHub 链接，拆解并炼化成中台模块 |
 | `media` | 媒体墙 | `02-媒体/_媒体墙.command` | 只有启动脚本 | 代码在别处，要连带依赖搬 | /Users/pamphile/Documents/cuntu/media.py |
 | `gallery` | 看图 | `04-存图/_看图.command` | 只有启动脚本 | 代码在别处，要连带依赖搬 | /Users/pamphile/Documents/cuntu/gallery.py |
-| `reader` | 阅读 | `08-阅读/_阅读.command` | 只有启动脚本 | 代码在别处，要连带依赖搬 | /Users/pamphile/Documents/cuntu/reader.py |
+| `reader` | 阅读 | `_插件/reader` | Swift 单二进制 | 在仓库（已迁完） | 长文阅读 / 标注；替代已删的 `cuntu/reader.py`（旧 8772） |
 | `appwatch` | App监工 | `10-系统记录/_App监工.command` | 只有启动脚本 | 代码在别处，要连带依赖搬 | /appwatch.py → /Users/pamphile/Documents/cuntu/appwatch.py |
 | `follow` | 关注追踪 | `11-关注追踪/_关注追踪.command` | 只有启动脚本 | 代码在别处，要连带依赖搬 | /Users/pamphile/Documents/cuntu/follow.py |
 | `devices` | 智能设备 | `13-设备/_智能设备.command` | 只有启动脚本 | 代码在别处，要连带依赖搬 | /Users/pamphile/Documents/cuntu/devices_srv.py |

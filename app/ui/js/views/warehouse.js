@@ -54,6 +54,8 @@ function ask(title, text, okText = "确定") {
 /**
  * @param {object} o
  * @param {(id:string|null) => void} [o.onChange] 选中的换了人（外层据此重画右栏）
+ * @param {(url:string, title:string) => void} [o.onPreview] 在台子里开一张签看它
+ *   —— 测试实例跑着的时候用，不跳浏览器。这一块不自己画舞台，舞台在外层（maker）。
  */
 export function createWarehouse(o = {}) {
   let DATA = null;
@@ -251,8 +253,11 @@ export function createWarehouse(o = {}) {
         { style: { flexWrap: "wrap" } },
         btn("装到本机", { size: "sm", kind: "ghost", iconName: "save", disabled: !isTauri, onclick: (e) => act(e.currentTarget, p.id, "install-self") }),
         run
-          ? btn("打开", { size: "sm", kind: "ghost", iconName: "export", onclick: () => openUrl(run.url) })
+          ? btn("在台子里看", { size: "sm", kind: "ghost", iconName: "layers", onclick: () => o.onPreview?.(run.url, p.name || p.id) })
           : btn("起测试实例", { size: "sm", kind: "ghost", iconName: "rocket", disabled: !isTauri, onclick: (e) => act(e.currentTarget, p.id, "run") }),
+        run
+          ? btn("浏览器", { size: "sm", kind: "ghost", iconName: "export", onclick: () => openUrl(run.url) })
+          : null,
         run ? btn("停止测试", { size: "sm", kind: "ghost", iconName: "x", onclick: (e) => act(e.currentTarget, p.id, "stop") }) : null,
         btn("装进中台", { size: "sm", kind: "primary", iconName: "plug", disabled: !isTauri, onclick: (e) => act(e.currentTarget, p.id, "install") })
       ),

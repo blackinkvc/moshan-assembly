@@ -52,12 +52,14 @@ export function viewMaker() {
   let wh = null; // 「仓库」那张签，下面才建 —— onActivate 里要按当前签分开画右栏
 
   const isRepo = (t) => !!t && String(t.key).indexOf("maker:repo") === 0;
+  // 「在台子里看」开的那张签：它不属于本机那份市场页，右栏得继续留在仓库那条上
+  const isPreview = (t) => !!t && String(t.key).indexOf("maker:preview:") === 0;
 
   const bench = createBench({
     key: "maker",
     empty: { iconName: "box", title: "模块制作", desc: "这一页就一张台子。" },
     onActivate: (t) => {
-      if (isRepo(t)) {
+      if (isRepo(t) || isPreview(t)) {
         if (wh) {
           wh.load(false);
           bench.setInfo(wh.infoNode());
@@ -297,7 +299,30 @@ export function viewMaker() {
 
   /* 「仓库」这张签：原来的插件页整套装 / 跑能力。列表摆在这张签里，
      选中的详情走右栏（bench.infoEl），底栏一条状态 —— 跟本机那张签同一套外壳。 */
+
+  /* 测试实例跑着的时候，「在台子里看」把它开成一张签。
+     同一地址只开一张：再点就切过去，不重载 —— 里面可能正划着线。 */
+  const opened = new Set();
+  const preview = (url, title) => {
+    if (!url) return;
+    const key = "maker:preview:" + url;
+    if (opened.has(key)) {
+      bench.activate(key);
+      return;
+    }
+    opened.add(key);
+    const f = h("iframe.tbx-frame", {
+      title: title || "测试实例",
+      src: url,
+      // 跟「顷刻炼化」同一套最小集：它自己要用 fetch 调自己的 /api/*
+      sandbox: "allow-same-origin allow-scripts allow-forms allow-popups",
+      referrerpolicy: "no-referrer",
+    });
+    bench.open({ key, title: "看 · " + (title || url), render: () => f });
+  };
+
   wh = createWarehouse({
+    onPreview: preview,
     onChange: () => {
       if (isRepo(bench.active())) {
         bench.setInfo(wh.infoNode());
