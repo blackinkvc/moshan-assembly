@@ -2,15 +2,17 @@
  "schema": "moshan.plugin/1",
  "id": "refine",
  "name": "顷刻炼化",
- "version": "0.3.0",
- "summary": "输入 GitHub 链接，拆解并炼化成中台模块",
- "note": "输入 GitHub 链接，拆解并炼化成中台模块",
+ "version": "0.4.0",
+ "summary": "搜仓库名或粘贴 GitHub 链接，拆解并炼化成中台模块",
+ "note": "搜仓库名或粘贴 GitHub 链接，拆解并炼化成中台模块",
  "category": "workbench",
  "glyph": "ext",
  "group": "plugin",
  "kind": "service",
  "entry": "run.py",
- "app": ["launch.py"],
+ "app": [
+  "launch.py"
+ ],
  "port": 8790,
  "dev": {},
  "url": "http://127.0.0.1:8790/",
@@ -18,7 +20,20 @@
  "data_env": "MOSHAN_GLUE_DIR",
  "data_default": "~/Documents/Moshan/09-个人工作台/顷刻炼化",
  "open": "embed",
- "nav": { "show": true, "group": "plugin", "order": 10 },
- "requires": { "python": ">=3.9", "third_party": [] },
- "store": { "tags": ["炼化", "GitHub", "胶水"] }
+ "nav": {
+  "show": true,
+  "group": "plugin",
+  "order": 10
+ },
+ "requires": {
+  "python": ">=3.9",
+  "third_party": []
+ },
+ "store": {
+  "tags": [
+   "炼化",
+   "GitHub",
+   "胶水"
+  ]
+ }
 }
