@@ -66,6 +66,29 @@ REPO_URL = "https://github.com/blackinkvc/moshan-assembly"
 
 # 数据根：中台的东西都在这儿。装配台只是读，不写。
 MOSHAN_HOME = Path(os.environ.get("MOSHAN_HOME") or (Path.home() / "Documents/Moshan"))
+# 中台装好的插件（live 车道）与它记进程的地方。
+INSTALLED = MOSHAN_HOME / "_插件"
+RUN_DIR = MOSHAN_HOME / "_工作台" / ".run"
+
+# ---------------------------------------------------------------- 两条车道
+#
+# 同一个插件会同时存在两份，各跑各的，谁也不接管谁：
+#
+#   lane   谁在用   代码在哪                        端口              数据
+#   live   中台      MOSHAN_HOME/_插件/<id>           plugin.json:port  data_default
+#   dev    装配台    plugins/<分类>/<id>（仓库源码）  dev.port / 8890+  <插件>/.dev/data
+#
+# 这条规则是「一遍能点、一遍在真用」的前提：调试时改代码、重启、写脏数据，
+# 都不能碰中台那份；中台那份也不能因为装配台起着就被当成「已经在跑」而跳过启动。
+LANES = ("dev", "live")
+DEV_RANGE = (8890, 8999)
+
+
+def lane_of(args) -> str:
+    lane = getattr(args, "lane", None) or "dev"
+    if lane not in LANES:
+        raise SystemExit("lane 只能是 dev 或 live：%r" % lane)
+    return lane
 
 
 # ---------------------------------------------------------------- 基础
@@ -123,11 +146,58 @@ def port_busy(port: int) -> bool:
         return s.connect_ex(("127.0.0.1", port)) == 0
 
 
-def free_port(lo=8890, hi=8999) -> int:
+def reserved_ports(except_id: str = "") -> set[int]:
+    """别的插件占着的端口：live 的 port、dev 的 dev.port 都算。
+
+    dev 车道挑端口时必须跳开这些 —— 不然「测试实例」可能正好落在另一个插件的
+    正式端口上，装配台一起它，中台那张卡片就变成「有个别人的进程在应答」。
+    """
+    out = set()
+    for p in all_plugins():
+        m = p["m"]
+        if m.get("id") == except_id:
+            continue
+        if isinstance(m.get("port"), int):
+            out.add(m["port"])
+        dv = (m.get("dev") or {}).get("port")
+        if isinstance(dv, int):
+            out.add(dv)
+    return out
+
+
+def free_port(lo=DEV_RANGE[0], hi=DEV_RANGE[1], skip=()):  # noqa: D401
     for p in range(lo, hi + 1):
+        if p in skip:
+            continue
         if not port_busy(p):
             return p
     raise SystemExit("%d-%d 全被占了" % (lo, hi))
+
+
+def lane_port(p: dict, lane: str, want: int | None = None) -> int:
+    """这条车道这次该用哪个端口。
+
+    want 是宿主显式给的（--port / MOSHAN_PORT），优先。
+    live 必须用清单里的固定端口 —— 中台的卡片、侧栏、反代都按那个数写的。
+    dev 优先 dev.port，被占了（比如 dev.port 和中台那份撞了）就往下顺一个空的。
+    """
+    m = p["m"]
+    if want:
+        return int(want)
+    if lane == "live":
+        port = m.get("port")
+        if not isinstance(port, int):
+            raise SystemExit("%s 没有 port，中台起的插件必须有一个固定端口" % m.get("id"))
+        return port
+    dv = (m.get("dev") or {}).get("port")
+    pid = str(m.get("id") or p["dir"].name)
+    # 跳开：别的插件的端口 + 自己中台那份的端口。dev 绝不能落在 live 端口上。
+    skip = reserved_ports(except_id=pid)
+    if isinstance(m.get("port"), int):
+        skip.add(m["port"])
+    if isinstance(dv, int) and not port_busy(dv) and dv not in skip:
+        return dv
+    return free_port(skip=skip)
 
 
 def http_ok(url: str, timeout=1.0) -> bool:
@@ -215,9 +285,11 @@ def cmd_check(args) -> int:
 
 # ---------------------------------------------------------------- run / start / stop
 
-def dev_env(p: dict, port: int | None, data: str | None, mode: str) -> dict:
+def dev_env(p: dict, port: int | None, data: str | None, lane: str) -> dict:
+    """交给 run.py 的四件事。两个基座给的是同一套变量，所以插件只写一次。"""
     env = os.environ.copy()
-    env["MOSHAN_MODE"] = mode
+    env["MOSHAN_MODE"] = lane
+    env["MOSHAN_LANE"] = lane
     if port:
         env["MOSHAN_PORT"] = str(port)
     if data:
@@ -225,17 +297,25 @@ def dev_env(p: dict, port: int | None, data: str | None, mode: str) -> dict:
     return env
 
 
-def pid_file(pid: str) -> Path:
+def pid_file(pid: str, lane: str = "dev") -> Path:
+    """dev 的进程记录放仓库里（跟着代码走），live 的放中台数据根。
+
+    分开放是为了「停测试实例」永远不会顺手把中台那份停掉 —— 反过来也一样。
+    """
+    if lane == "live":
+        return RUN_DIR / (pid + ".json")
     return DEV / (pid + ".json")
 
 
 def cmd_run(args) -> int:
     """前台跑。Ctrl-C 直接到插件进程（这里 exec 掉 run.py，中间不隔一层）。"""
     p = find(args.id)
-    port = args.port or free_port()
-    env = dev_env(p, port, args.data, "dev")
+    lane = lane_of(args)
+    port = lane_port(p, lane, args.port)
+    env = dev_env(p, port, args.data, lane)
     m = p["m"]
-    say("→ %s v%s  %s  %s" % (m.get("id"), m.get("version"), p["path"], "http://127.0.0.1:%d/" % port))
+    say("→ %s v%s  %s  %s  车道 %s" % (m.get("id"), m.get("version"), p["path"],
+                                  "http://127.0.0.1:%d/" % port, lane))
     if m.get("ping"):
         say("  ping %s   （Ctrl-C 停）" % m["ping"])
     os.chdir(p["dir"])
@@ -244,26 +324,48 @@ def cmd_run(args) -> int:
 
 
 def cmd_start(args) -> int:
-    """后台跑，写完 pid 文件再返回。装配台点「运行测试」走这条。"""
+    """后台跑，写完 pid 文件再返回。装配台点「运行测试」走这条（默认 dev 车道）。"""
     p = find(args.id)
     m = p["m"]
     pid = str(m.get("id") or p["dir"].name)
-    running = pid_file(pid)
+    lane = lane_of(args)
+    running = pid_file(pid, lane)
     if running.exists():
         try:
             info = json.loads(running.read_text(encoding="utf-8"))
             if http_ok(info.get("url", "") + str(m.get("ping") or "").lstrip("/")):
-                say("已经在跑：%s  pid %s" % (info["url"], info["pid"]))
+                say("已经在跑：%s  lane %s  pid %s" % (info["url"], info.get("lane", "dev"), info["pid"]))
                 say(json.dumps(info, ensure_ascii=False))
                 return 0
         except Exception:                                # noqa: BLE001
             pass
         running.unlink(missing_ok=True)
 
-    port = args.port or free_port()
-    env = dev_env(p, port, args.data, "dev")
+    port = lane_port(p, lane, args.port)
+    # 这条车道真不能和另一条同端口：同端口意味着两条车道会互相「看见」对方，
+    # 到底是哪份在应答就说不清了。
+    other = pid_file(pid, "live" if lane == "dev" else "dev")
+    if other.exists():
+        try:
+            oinfo = json.loads(other.read_text(encoding="utf-8"))
+            if int(oinfo.get("port") or 0) == port:
+                raise SystemExit(
+                    "端口 %d 已经被「%s」那条车道占着（%s）。用 --port 换一个，"
+                    "或先停掉它：python3 tools/pluginctl.py stop %s --lane %s"
+                    % (port, oinfo.get("lane", "?"), oinfo.get("url", ""), pid,
+                       oinfo.get("lane", "?")))
+        except ValueError:
+            pass
+
+    data = args.data
+    if lane == "dev" and not data:
+        # 测试不许碰真数据。run.py 自己也会回退到 .dev/data，这里显式写死一份，
+        # 免得以后有人把那段回退改了，两个基座各写一半。
+        data = str(p["dir"] / ".dev" / "data")
+    env = dev_env(p, port, data, lane)
+    RUN_DIR.mkdir(parents=True, exist_ok=True)
     DEV.mkdir(parents=True, exist_ok=True)
-    log = DEV / (pid + ".log")
+    log = (RUN_DIR if lane == "live" else DEV) / (pid + ".log")
     fh = open(log, "ab")
     fh.write(b"\n=== " + now().encode() + b" ===\n")
     fh.flush()
@@ -297,10 +399,10 @@ def cmd_start(args) -> int:
         say("✗ 起不来（%.0fs）。日志 %s\n%s" % (time.time() - deadline + (args.timeout or 20), rel(log), tail))
         return 1
 
-    info = {"id": pid, "name": m.get("name"), "pid": proc.pid, "port": port,
-            "url": url, "path": p["path"], "log": rel(log), "at": now()}
+    info = {"id": pid, "name": m.get("name"), "lane": lane, "pid": proc.pid, "port": port,
+            "url": url, "path": p["path"], "data": data or "", "log": rel(log), "at": now()}
     running.write_text(json.dumps(info, ensure_ascii=False, indent=1), encoding="utf-8")
-    say("✓ %s 已起   %s   pid %d" % (pid, url, proc.pid))
+    say("✓ %s 已起（%s）  %s   pid %d" % (pid, lane, url, proc.pid))
     say(json.dumps(info, ensure_ascii=False))
     return 0
 
@@ -308,9 +410,15 @@ def cmd_start(args) -> int:
 def cmd_stop(args) -> int:
     p = find(args.id)
     pid = str(p["m"].get("id") or p["dir"].name)
-    f = pid_file(pid)
+    lane = lane_of(args)
+    f = pid_file(pid, lane)
     if not f.exists():
-        say("没有在跑的记录（%s）" % rel(f))
+        other = pid_file(pid, "live" if lane == "dev" else "dev")
+        if other.exists():
+            say("这条车道（%s）没在跑；另一条在跑：%s —— 要停它加 --lane %s"
+                % (lane, other, "live" if lane == "dev" else "dev"))
+        else:
+            say("没有在跑的记录（%s）" % rel(f))
         return 0
     info = json.loads(f.read_text(encoding="utf-8"))
     try:
@@ -327,7 +435,7 @@ def cmd_stop(args) -> int:
         except OSError:
             pass
     f.unlink(missing_ok=True)
-    say("✓ %s 已停（端口 %s）" % (pid, info.get("port")))
+    say("✓ %s 已停（%s 车道，端口 %s）" % (pid, lane, info.get("port")))
     return 0
 
 
@@ -395,10 +503,13 @@ def cmd_index(args) -> int:
             "category_name": CAT_NAME.get(m["category"], m["category"]),
             "kind": m.get("kind") or "service",
             "port": m.get("port"),
+            "dev_port": (m.get("dev") or {}).get("port"),
+            "installed": (INSTALLED / m["id"] / "plugin.json").exists(),
             "data_default": m.get("data_default") or "",
             "tags": (m.get("store") or {}).get("tags") or [],
             "shots": [rel(p["dir"] / s) for s in ((m.get("store") or {}).get("shots") or [])],
             "pack": "%s/%s" % (PACK_DIR, pk_info["file"].name),
+            "path": p["path"],          # 仓库里的目录：中台可以直接从这份目录装
             "sha256": pk_info["sha256"],
             "size": pk_info["size"],
             "source": "%s/tree/main/%s" % (REPO_URL, p["path"]),
@@ -412,6 +523,8 @@ def cmd_index(args) -> int:
         "name": "墨山插件仓库",
         "note": "由 tools/pluginctl.py index 生成，别手改",
         "updated_at": now(),
+        "repo": str(ROOT),
+        "repo_url": REPO_URL,
         "categories": [{"id": c, "name": n} for c, n in CATS],
         "plugins": entries,
     }
@@ -423,6 +536,18 @@ def cmd_index(args) -> int:
     store_js = ("/* 由 tools/pluginctl.py index 生成，别手改 */\n"
                 "window.MOSHAN_STORE = " + json.dumps(catalog, ensure_ascii=False, indent=1) + ";\n")
     (PLUGINS / "store.js").write_text(store_js, encoding="utf-8")
+
+    # 再抄一份到中台的数据根。中台的「插件 → 仓库」页读的就是这份：
+    # 仓库在本机、索引在本地生成，所以不联网也能列出有什么、点一下就装。
+    # 中台只读它（跟 _插件 一样是「装了什么」的镜子），装配台重生成索引时顺手刷。
+    if MOSHAN_HOME.is_dir():
+        wb = MOSHAN_HOME / "_工作台"
+        try:
+            wb.mkdir(parents=True, exist_ok=True)
+            (wb / "store.json").write_text(
+                json.dumps(catalog, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        except OSError as e:                             # noqa: BLE001
+            say("  ! 抄不进中台数据根（%s）：%s" % (wb, e))
 
     # pub 分支（publish/ 那个 worktree）已冻结成归档：线上站点下线后不再同步。
     # 里面那份 index.html 与 arch/app.html 逐字节相同，内容上没有第二份。
@@ -599,6 +724,8 @@ def main(argv=None) -> int:
                           ("stop", cmd_stop, "停掉后台那份")):
         p = sub.add_parser(name, help=hlp)
         p.add_argument("id")
+        p.add_argument("--lane", choices=LANES, default="dev",
+                       help="dev=装配台测试那份（默认）；live=中台正式那份")
         if name != "stop":
             p.add_argument("--port", type=int)
             p.add_argument("--data")

@@ -314,6 +314,18 @@ fn pluginctl(repo: &PathBuf, args: &[&str]) -> (bool, String, String) {
     }
 }
 
+/// 中台的数据根：装好的插件、进程记录都在这里。
+/// 装配台只读它 —— 写是中台的事（装包走 /api/pack/install）。
+fn moshan_home() -> PathBuf {
+    if let Ok(v) = std::env::var("MOSHAN_HOME") {
+        if !v.is_empty() {
+            return PathBuf::from(v);
+        }
+    }
+    let home = std::env::var("HOME").unwrap_or_default();
+    PathBuf::from(home).join("Documents").join("Moshan")
+}
+
 #[tauri::command]
 fn plugin_list() -> Result<serde_json::Value, String> {
     let repo = repo_root();
@@ -325,19 +337,37 @@ fn plugin_list() -> Result<serde_json::Value, String> {
         serde_json::from_str(&raw).map_err(|e| format!("索引不是合法 JSON：{e}"))?;
 
     let dev = repo.join("plugins/.dev");
+    let home = moshan_home();
     let Some(obj) = v.as_object_mut() else { return Ok(v) };
     obj.insert("repo".into(), json!(repo.to_string_lossy()));
+    obj.insert("home".into(), json!(home.to_string_lossy()));
     if let Some(list) = obj.get_mut("plugins").and_then(|x| x.as_array_mut()) {
         for it in list.iter_mut() {
             let id = it.get("id").and_then(|x| x.as_str()).unwrap_or("").to_string();
+
+            // ---- dev 车道（装配台测试用的那一份，跑仓库里的源码）
             let f = dev.join(format!("{id}.json"));
-            let Ok(s) = fs::read_to_string(&f) else { continue };
-            let Ok(info) = serde_json::from_str::<serde_json::Value>(&s) else { continue };
-            // 进程死了但 pid 文件还在：报「没在跑」，别让按钮显示一个假的绿点
-            let port = info.get("port").and_then(|x| x.as_i64()).unwrap_or(0);
-            if port_alive(port) {
-                it["dev"] = info;
+            if let Ok(s) = fs::read_to_string(&f) {
+                if let Ok(info) = serde_json::from_str::<serde_json::Value>(&s) {
+                    // 进程死了但 pid 文件还在：报「没在跑」，别让按钮显示一个假的绿点
+                    let port = info.get("port").and_then(|x| x.as_i64()).unwrap_or(0);
+                    if port_alive(port) {
+                        it["dev"] = info;
+                    }
+                }
             }
+
+            // ---- live 车道（中台正式用的那一份，装在 _插件/<id>）
+            // 两边各一份、各自一个进程：测试实例永远不会被当成「已经在跑」而跳过启动。
+            let port = it.get("port").and_then(|x| x.as_i64()).unwrap_or(0);
+            let dir = home.join("_插件").join(&id);
+            let installed = dir.join("plugin.json").is_file();
+            it["live"] = json!({
+                "installed": installed,
+                "port": port,
+                "running": installed && port_alive(port),
+                "path": dir.to_string_lossy(),
+            });
         }
     }
     Ok(v)
@@ -348,7 +378,7 @@ fn plugin_list() -> Result<serde_json::Value, String> {
 #[tauri::command]
 fn plugin_run(id: String) -> Result<serde_json::Value, String> {
     let repo = repo_root();
-    let (ok, out, err) = pluginctl(&repo, &["start", &id]);
+    let (ok, out, err) = pluginctl(&repo, &["start", &id, "--lane", "dev"]);
     if !ok {
         return Err(if err.is_empty() { out } else { err });
     }
@@ -363,7 +393,7 @@ fn plugin_run(id: String) -> Result<serde_json::Value, String> {
 #[tauri::command]
 fn plugin_stop(id: String) -> Result<serde_json::Value, String> {
     let repo = repo_root();
-    let (ok, out, err) = pluginctl(&repo, &["stop", &id]);
+    let (ok, out, err) = pluginctl(&repo, &["stop", &id, "--lane", "dev"]);
     if !ok {
         return Err(if err.is_empty() { out } else { err });
     }

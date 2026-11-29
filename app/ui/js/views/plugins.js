@@ -30,6 +30,29 @@ export function mountPluginsNav(slot, inline) {
   if (hookRail) hookRail(slot, inline);
 }
 
+/** 一个小确认框（返回 Promise<boolean>）。装之前要问一句的时候用。 */
+function ask(title, text, okText = "确定") {
+  return new Promise((resolve) => {
+    let done = false;
+    let m = null;
+    const finish = (v) => {
+      if (done) return;
+      done = true;
+      if (m) m.close();
+      resolve(v);
+    };
+    m = modal({
+      title,
+      body: h("p.t-13", { style: { margin: 0, lineHeight: "1.75" } }, text),
+      footer: [
+        btn("算了", { kind: "ghost", size: "sm", onclick: () => finish(false) }),
+        btn(okText, { kind: "primary", size: "sm", onclick: () => finish(true) }),
+      ],
+      onClose: () => finish(false),
+    });
+  });
+}
+
 export function viewPlugins() {
   let DATA = null;
 
@@ -45,8 +68,8 @@ export function viewPlugins() {
       id: p.id,
       name: p.name || p.id,
       icon: "plug",
-      sub: p.summary || `v${p.version || "?"} · 端口 ${p.port || "—"}`,
-      live: !!p.dev,
+      sub: laneLine(p),
+      live: !!(p.dev || (p.live && p.live.running)),
     }),
     onPick: (p) => openPlug(p.id),
     empty: "仓库里还没有插件",
@@ -73,9 +96,64 @@ export function viewPlugins() {
   const all = () => (DATA && DATA.plugins) || [];
   const find = (id) => all().find((p) => p.id === id) || null;
 
+  /* ── 两条车道 ───────────────────────────────────────────
+     同一个插件在本机有两份，各起各的进程，谁也不接管谁：
+
+       测试（dev）  仓库里的源码        端口 dev.port      数据 <插件>/.dev/data
+       中台（live） _插件/<id> 装好的   端口 port          数据 data_default
+
+     这一页只管「测试」那一份的起停；「中台」那份在跑什么、装没装，只显示不碰 ——
+     装配台是拿来调代码的，不能顺手把正在用的那份停掉。 */
+
+  const devOf = (p) => (p && p.dev) || null;
+  /** live 那份：Tauri 下由 Rust 补 `{installed,port,running}`；浏览器预览只有索引里的 installed。 */
+  const liveOf = (p) => (p && (p.live || { installed: !!p.installed, port: p.port, running: false })) || null;
+
+  /** 树里那一行副标题：说清「现在哪一边在跑」。 */
+  function laneLine(p) {
+    const d = devOf(p);
+    const l = liveOf(p);
+    const bits = [];
+    if (d) bits.push(`测试 :${d.port}`);
+    if (l && l.running) bits.push(`中台 :${l.port}`);
+    if (!bits.length) bits.push(l && l.installed ? "中台已装 · 没在跑" : "没在跑 · 也没装进中台");
+    return bits.join(" · ");
+  }
+
+  /** 右栏「两条车道」那张小表。 */
+  function lanes(p) {
+    const d = devOf(p);
+    const l = liveOf(p) || { installed: false, port: p.port, running: false };
+    const line = (nm, port, on, extra) =>
+      h(
+        "div.tbx-kv",
+        null,
+        h("span.k", null, nm),
+        h(
+          "span.v",
+          null,
+          on ? dot("moss", true) : dot(""),
+          port ? h("span.mono", null, " :" + port) : h("span.faint", null, " —"),
+          h("span.faint", null, " · " + extra)
+        )
+      );
+    return h(
+      "div.tbx-sec",
+      null,
+      h("div.tbx-sec-t", null, "两条车道"),
+      line("测试", (d && d.port) || p.dev_port || p.port, !!d, d ? "仓库源码 · 数据在 .dev" : "点「起测试实例」"),
+      line(
+        "中台",
+        l.port,
+        l.running,
+        !l.installed ? "没装" : l.running ? "装着并在跑 · 这里不碰它" : "装着，没在跑"
+      )
+    );
+  }
+
   /* ── 中：这一条本身 ───────────────────────────────────── */
 
-  /** 跑起来的那个地址：临时起的 dev 服务自己的端口。 */
+  /** 跑起来的那个地址：测试实例自己的端口。中台那份不在这里嵌。 */
   const liveUrl = (p) => (p && p.dev && p.dev.url) || "";
 
   function frame(p) {
@@ -88,39 +166,46 @@ export function viewPlugins() {
   }
 
   function idlePane(p) {
+    const d = devOf(p);
+    const l = liveOf(p);
     return h(
       "div.tbx-void",
       null,
       h("div.tbx-void-hd", null, icon("plug", { size: 26 })),
       h("h3", null, p.name || p.id),
-      h("p", null, liveUrl(p) ? "它跑着，但没有能嵌进来的地址。" : "它现在没在跑 —— 起一份就能在中间直接点。"),
+      h("p", null, d ? "测试实例跑着，但没有能嵌进来的地址。" : "测试实例没在跑 —— 起一份就能在中间直接点。"),
       h(
         "p.faint.t-12",
         null,
-        `v${p.version || "?"} · 端口 ${p.port || "—"} · ${Math.max(1, Math.round((p.size || 0) / 1024))} KB`,
-        p.data_default ? ` · 数据在 ${p.data_default}` : ""
+        `v${p.version || "?"} · 测试端口 ${p.dev_port || "自动挑"} · ${Math.max(1, Math.round((p.size || 0) / 1024))} KB`,
+        p.data_default ? ` · 正式数据在 ${p.data_default}` : ""
       ),
+      l && l.running
+        ? h("p.faint.t-12", null, `中台那份正在 :${l.port} 上跑 —— 起测试实例不动它，两边各一个进程。`)
+        : null,
       h(
         "div.row.gap-2",
         null,
-        !liveUrl(p)
-          ? btn("运行测试", {
+        !d
+          ? btn("起测试实例", {
               kind: "primary",
               size: "sm",
               iconName: "rocket",
               disabled: !isTauri,
-              tip: isTauri ? "临时端口起一份，数据在插件自己的 .dev 下，不碰中台那份" : "桌面版才能起",
+              tip: isTauri
+                ? "跑仓库里的源码、用 dev 端口、数据写进插件自己的 .dev/data —— 不碰中台那份"
+                : "桌面版才能起",
               onclick: (e) => act(e.currentTarget, p.id, "run"),
             })
           : null,
         btn("装进中台", {
           size: "sm",
-          kind: liveUrl(p) ? "primary" : "ghost",
+          kind: d ? "primary" : "ghost",
           iconName: "plug",
           disabled: !isTauri,
           onclick: (e) => act(e.currentTarget, p.id, "install"),
         }),
-        liveUrl(p) ? btn("在新窗口打开", { size: "sm", kind: "ghost", iconName: "export", onclick: () => openUrl(liveUrl(p)) }) : null
+        d ? btn("在新窗口打开", { size: "sm", kind: "ghost", iconName: "export", onclick: () => openUrl(liveUrl(p)) }) : null
       )
     );
   }
@@ -172,6 +257,7 @@ export function viewPlugins() {
         click ? h("button.v.link", { type: "button", title: String(v), onclick: click }, String(v)) : v ? h("span.v", { title: String(v) }, String(v)) : h("span.v.faint", null, "—")
       );
     const run = p.dev || null;
+    const lv = p.live || null;
     return h(
       "div.tbx-info-in",
       null,
@@ -179,9 +265,17 @@ export function viewPlugins() {
         "div.tbx-info-hd",
         null,
         h("h2", null, p.name || p.id),
-        h("div.row.gap-2", null, badge("v" + (p.version || "?"), "plain"), run ? badge("运行中 · " + run.port, "moss") : badge("没在跑", "plain"))
+        h(
+          "div.row.gap-2",
+          null,
+          badge("v" + (p.version || "?"), "plain"),
+          run ? badge("测试 :" + run.port, "moss") : null,
+          lv && lv.running ? badge("中台 :" + lv.port, "plain") : null,
+          !run && !(lv && lv.running) ? badge("没在跑", "plain") : null
+        )
       ),
       p.summary ? h("p.tbx-lead", null, p.summary) : null,
+      lanes(p),
       h(
         "div.tbx-sec",
         null,
@@ -190,10 +284,12 @@ export function viewPlugins() {
           "div.tbx-src",
           null,
           row("分类", catName(p.category)),
-          row("端口", p.port),
+          row("测试端口", p.dev_port || "自动挑"),
+          row("中台端口", p.port),
           row("体积", Math.max(1, Math.round((p.size || 0) / 1024)) + " KB"),
           row("数据", p.data_default || "插件自己的目录"),
-          run ? row("临时地址", run.url, () => openUrl(run.url)) : null
+          run ? row("测试地址", run.url, () => openUrl(run.url)) : null,
+          row("程序目录", p.path || "plugins/")
         )
       ),
       h(
@@ -201,9 +297,9 @@ export function viewPlugins() {
         { style: { flexWrap: "wrap" } },
         run
           ? btn("打开", { size: "sm", kind: "ghost", iconName: "export", onclick: () => openUrl(run.url) })
-          : btn("运行测试", { size: "sm", kind: "ghost", iconName: "rocket", disabled: !isTauri, onclick: (e) => act(e.currentTarget, p.id, "run") }),
+          : btn("起测试实例", { size: "sm", kind: "ghost", iconName: "rocket", disabled: !isTauri, onclick: (e) => act(e.currentTarget, p.id, "run") }),
         run
-          ? btn("停止", { size: "sm", kind: "ghost", iconName: "x", onclick: (e) => act(e.currentTarget, p.id, "stop") })
+          ? btn("停止测试", { size: "sm", kind: "ghost", iconName: "x", onclick: (e) => act(e.currentTarget, p.id, "stop") })
           : null,
         btn("装进中台", { size: "sm", kind: "primary", iconName: "plug", disabled: !isTauri, onclick: (e) => act(e.currentTarget, p.id, "install") })
       ),
@@ -225,11 +321,15 @@ export function viewPlugins() {
       return;
     }
     const run = p.dev || null;
+    const lv = p.live || null;
     bench.setStatus([
       dot(run ? "moss" : "", !!run),
-      h("span", null, run ? "运行中" : "没在跑"),
-      run ? h("span.mono", null, ":" + run.port) : p.port ? h("span.mono", null, ":" + p.port) : null,
+      h("span", null, run ? "测试在跑" : "测试没起"),
+      run ? h("span.mono", null, ":" + run.port) : h("span.mono.faint", null, ":" + (p.dev_port || "自动")),
       h("span.faint", null, run ? "可以直接在上面点" : "起一份就能在中间点"),
+      lv ? h("span.faint", null, "｜ 中台") : null,
+      lv && lv.running ? h("span.mono", null, ":" + lv.port + " 在跑") : null,
+      lv && !lv.running ? h("span.faint", null, lv.installed ? "装着没跑" : "没装") : null,
       h("span.mono.tbx-status-url", { title: run ? run.url : "plugins/" }, run ? run.url : "插件仓库 · plugins/"),
     ]);
   }
@@ -239,6 +339,18 @@ export function viewPlugins() {
   /** 三个动作共用：按下去就禁用，回来再放开；失败说人话。 */
   async function act(el, id, kind) {
     if (el && el.disabled) return;
+    const p = find(id);
+    // 装是「把新代码铺到 _插件/<id>」；中台那份如果正跑着，它不会自己换代码，
+    // 装完要点一下重启才生效 —— 这跟「测试实例」无关，测试那边不用停。
+    if (kind === "install" && p && p.live && p.live.running) {
+      const go = await ask(
+        "中台那份正在跑",
+        `「${p.name || id}」在 :${p.live.port} 上跑着。装会把新代码铺到 _插件/${id}，` +
+          `正在跑的那个进程不会自己换 —— 装完要在中台里停一下再开。测试实例不受影响。`,
+        "继续装"
+      );
+      if (!go) return;
+    }
     const old = el ? el.textContent : "";
     if (el) {
       el.disabled = true;
@@ -247,15 +359,15 @@ export function viewPlugins() {
     try {
       if (kind === "run") {
         const r = await pluginRun(id);
-        toast(`已起 · ${r.url || ""}`, 2200);
+        toast(`测试实例已起 · ${r.url || ""}`, 2400);
       } else if (kind === "stop") {
         await pluginStop(id);
-        toast("已停", 1400);
+        toast("测试实例已停（中台那份没动）", 2000);
       } else {
         const r = await pluginInstall(id);
         if (!r || r.ok === false) throw new Error((r && r.error) || "装不上");
         const nm = (r.plugin && (r.plugin.name || r.plugin.id)) || id;
-        toast(`中台已装 ${nm}`, 2200);
+        toast(`中台已装 ${nm}${p && p.live && p.live.running ? " · 记得重启那一份" : ""}`, 3000);
       }
       await load(true);
     } catch (e) {

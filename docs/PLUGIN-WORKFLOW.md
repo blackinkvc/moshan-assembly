@@ -117,6 +117,7 @@ data_env/data_default/kind/nav/open/modules/repo/requires/update/platforms/icon`
 | 环境变量 | 谁给 | 含义 |
 |---|---|---|
 | `MOSHAN_MODE` | 宿主 | `installed`（中台）/ `dev`（装配台） |
+| `MOSHAN_LANE` | 宿主 | 跟 `MOSHAN_MODE` 同值，给「两条车道」起个不会混的名字 |
 | `MOSHAN_PORT` | 宿主 | 这次要用哪个端口。不给就用 `dev.port`，再不给用 `port` |
 | `MOSHAN_DATA_DIR` | 宿主 | 数据目录。不给就用 `data_default` 展开 |
 | `MOSHAN_PLUGIN_DIR` | run.py | 插件自己的目录，绝对路径 |
@@ -169,16 +170,55 @@ run.py 做的四件事：
 
 ---
 
+### 4.2 两条车道：同一个插件，两份进程
+
+装配台是调代码的地方，中台是这台电脑上真正在用的那份。同一个插件在两边都开着时，
+**必须是两个进程**，谁也不能接管谁 —— 不然「在装配台重启一下」就等于把正在用的那份
+停了，或者调试写进去的脏数据跑进了真数据。
+
+| | 装配台 · `dev` | 中台 · `live` |
+|---|---|---|
+| 代码 | 仓库 `plugins/<分类>/<id>`（源码） | `~/Documents/Moshan/_插件/<id>`（装好的） |
+| 端口 | `plugin.json` 的 `dev.port`，没有/被占就 8890–8999 挑一个空的 | `plugin.json` 的 `port`，固定不变 |
+| 数据 | `<插件目录>/.dev/data` | `data_default` |
+| 进程记录 | `plugins/.dev/<id>.json` | `_工作台/.run/<id>.json` |
+| 环境 | `MOSHAN_MODE=dev` | `MOSHAN_MODE=installed` |
+
+`tools/pluginctl.py` 是这套规则的唯一实现，两边都调它：
+
+```bash
+python3 tools/pluginctl.py start equity            # 起测试实例（dev 车道，默认）
+python3 tools/pluginctl.py start equity --lane live # 起中台那份（一般用不着，中台自己管）
+python3 tools/pluginctl.py stop equity             # 只停 dev 那份，中台那份不动
+```
+
+硬规则，改代码时别破坏：
+
+1. **dev 绝不落在 live 端口上**：`lane_port()` 会把所有插件的 `port` / `dev.port` 都跳开；
+   两条车道的进程记录分开写，`stop` 只读自己那份。
+2. **dev 的数据目录写死**（`<插件>/.dev/data`），不靠 `run.py` 的回退 —— 回退改一次，
+   两边就各写一半。
+3. 装配台那一页只控 dev 的起停；中台那份只显示「装着 / 在跑」，不给开关。
+
+---
+
 ## 5. 安装：中台的三条路（前两条是这次定的）
 
-**① 连插件仓库。** 中台「＋插件 → 仓库」页读 `plugins/store.js`，按分类列出所有插件
-（名字、一句话、版本、体积），点「安装」直接下载对应的 `.moshanplug` 装上。
-索引是静态文件，没有服务端；加一个插件 = 合并一个目录 + 重新生成索引 + 推上去。
+**① 从仓库装。** 中台「插件 → 仓库」页读 `_工作台/store.json`（装配台跑
+`tools/pluginctl.py index` 时抄过来的那份），按分类列出仓库里所有插件，显示
+「没装 / 已装 vX / 有新版」，点「安装」POST `/api/pack/install-path`，指向仓库里的
+`.moshanplug`（或源码目录）。装完自动登记 `_工作台/plugins.json`，侧栏立刻有入口。
 
-**② WorkBuddy 里做好，直接放进中台。** 不经过仓库：把目录拖进中台窗口，
-或「＋插件 → 选文件夹」，落到 `_插件/<id>/` 并登记。这条路认的就是同一份
-`plugin.json`，所以从 WorkBuddy 里出来的插件和仓库里的插件没有格式差别；
-哪天想收进仓库，把目录复制进 `plugins/<分类>/` 再跑一次 `index` 就行。
+为什么不在页面里直接读 GitHub：中台跑在 127.0.0.1 上，跨源取 `raw.githubusercontent.com`
+会被 CORS 挡；而仓库本来就在这台机器上，断网也该能装。GitHub 那份是给**别的电脑**的
+镜像 —— 面板上把地址列出来，方便对人说「从这里装」。
+
+> 这条以前是坏的：面板里根本没有「仓库」页签（`pluginui.txt` 只有装插件/已装/更新），
+> Python 对照卷里那个版本指向 `blackinkvc.github.io/moshan-assembly/plugins/store.js`，
+> Pages 下线后是 404。2026-11-29 补上服务端索引 + 面板页签。
+
+**② 从装配台装。** 装配台「插件」页点「装进中台」：打完包临时端到 `127.0.0.1`，
+调中台 `/api/pack/install-url`。跟 ① 装的是同一个 `.moshanplug`。
 
 **③ 其它（保留）**：单包上传、从链接装、手动填名字和端口、内置应用、外部软件配方。
 这些通道一个都没动，也不需要动 —— 它们最终都落到同一份 `plugins.json` 和
