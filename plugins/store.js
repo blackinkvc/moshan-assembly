@@ -3,7 +3,7 @@ window.MOSHAN_STORE = {
  "schema": "moshan.store/1",
  "name": "墨山插件仓库",
  "note": "由 tools/pluginctl.py index 生成，别手改",
- "updated_at": "2026-11-29T17:48:38+08:00",
+ "updated_at": "2026-11-29T18:07:51+08:00",
  "repo": "/Users/pamphile/WorkBuddy/spaces/2026_11_24_16-30-17",
  "repo_url": "https://github.com/blackinkvc/moshan-assembly",
  "categories": [
@@ -66,7 +66,7 @@ window.MOSHAN_STORE = {
    "sha256": "cf72de82e4de7358a579114e24c2d982586a268e06a7b4d0cbde141313108314",
    "size": 60341,
    "source": "https://github.com/blackinkvc/moshan-assembly/tree/main/plugins/workbench/equity",
-   "updated_at": "2026-11-29T17:48:38+08:00"
+   "updated_at": "2026-11-29T18:07:51+08:00"
   },
   {
    "id": "refine",
@@ -91,7 +91,7 @@ window.MOSHAN_STORE = {
    "sha256": "30338a4f5e695f3a467877ade8c7a3107e1d083a5fc223591e08b84485a10f1a",
    "size": 5567,
    "source": "https://github.com/blackinkvc/moshan-assembly/tree/main/plugins/workbench/refine",
-   "updated_at": "2026-11-29T17:48:38+08:00"
+   "updated_at": "2026-11-29T18:07:51+08:00"
   }
  ]
 };

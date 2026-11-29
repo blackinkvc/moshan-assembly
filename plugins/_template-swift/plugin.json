@@ -1,0 +1,20 @@
+{
+ "schema": "moshan.plugin/1",
+ "id": "template-swift",
+ "name": "模板（Swift）",
+ "version": "0.1.0",
+ "summary": "Swift 插件骨架：听端口、回 ping、按车道取数据目录",
+ "note": "复制这个目录改 id / name / port 就是一个新插件",
+ "category": "dev",
+ "glyph": "plugin",
+ "group": "plugin",
+ "kind": "service",
+ "entry": "run.command",
+ "port": 8798,
+ "url": "http://127.0.0.1:8798/",
+ "ping": "/api/ping",
+ "data_env": "MOSHAN_DATA_DIR",
+ "data_default": "~/Documents/Moshan/09-个人工作台/template-swift",
+ "open": "embed",
+ "nav": { "show": true, "group": "plugin", "order": 90 }
+}

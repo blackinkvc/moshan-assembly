@@ -78,9 +78,31 @@ data_env/data_default/kind/nav/open/modules/repo/requires/update/platforms/icon`
 | `app` | 用 run.py 时必填 | 真正要执行的命令，数组。`{port}` 会被替换成实际端口 |
 | `dev` | 否 | `{"port": 8891}`，装配台测试时用的端口；不给就自动挑一个空的 |
 
-`entry` 一律写 `"run.py"`。这样中台装包时自动生成的 `run.command` 就是
-`exec python3 run.py`，端口、数据目录、环境变量全由 run.py 按下面的约定摆好。
-**不要**让中台直接调 `launch.py` —— 那条路上没有端口和数据目录的约定，两边就会各写一套。
+`entry` 认两种写法，按插件的语言选一个：
+
+| `entry` | 谁用 | 起法 |
+|---|---|---|
+| `run.py` | Python 插件 | `python3 run.py`，端口/数据目录/`app` 那套约定全由它摆好（第 4 节） |
+| `run.command`（或 `start.command` / `run.sh` / `start.sh`） | Swift / Go / Rust 等编译产物 | 直接执行这个文件。它自己读环境变量、自己起真正的二进制 |
+
+**推荐 `run.command` 包一层**：Swift 编出来的东西放 `bin/`，`run.command` 只做一件事 ——
+把 `MOSHAN_PORT` / `MOSHAN_DATA_DIR` 转给 `bin/` 里那个程序，然后 `exec`。
+
+```sh
+#!/bin/sh
+cd "$(dirname "$0")" || exit 1
+exec ./bin/myplug
+```
+
+为什么是这个名字：中台装包时 `find_launcher()` 就是按 `run.command → start.command →
+run.sh → run.bat → start.bat` 的顺序找文件、`chmod +x` 后直接执行，所以写了
+`run.command` 的包**中台不用改一行代码就能起**；装配台 `pluginctl` 也认同一组名字，
+两份产物起法完全一致。
+
+**不要**让中台直接调 `launch.py` 这类内部文件 —— 那条路上没有端口和数据目录的约定，
+两边就会各写一套。入口必须是 `run.command` 这一层壳。
+
+用 `run.py` 的老插件照旧，不用动。
 
 例子（`plugins/workbench/refine/plugin.json`）：
 
@@ -109,10 +131,11 @@ data_env/data_default/kind/nav/open/modules/repo/requires/update/platforms/icon`
 
 ---
 
-## 4. 统一启动：`run.py`
+## 4. 统一启动：`run.py` 或 `run.command`
 
-中台、装配台、命令行，三处都只做一件事：**执行这个目录里的 `run.py`**。
-区别只在环境变量，不在命令。
+中台、装配台、命令行，三处都只做一件事：**执行这个目录里的入口**（`entry` 指谁就是谁）。
+区别只在环境变量，不在命令。用 `run.py` 的，环境变量由它摆好再 `exec` 掉 `app`；
+用 `run.command` 的，壳脚本自己读同一批变量 —— 两边拿到的环境完全一样。
 
 | 环境变量 | 谁给 | 含义 |
 |---|---|---|
@@ -149,6 +172,33 @@ run.py 做的四件事：
 判定很简单：`app[0]` 以 `.py` 结尾就补 `sys.executable`，否则原样 `exec`。相对路径按插件
 目录解析，裸名先看插件目录里有没有同名文件，再落到 `PATH`。本体只认 `MOSHAN_PORT` /
 `MOSHAN_MODE` / `MOSHAN_DATA_DIR` 三个变量，跟启动器是什么语言无关。
+
+### 4.2 不用 `run.py` 的插件（Swift / 原生产物）
+
+`entry: "run.command"` 的包没有 `run.py`，壳脚本要自己满足下面四条 —— 这四条就是
+`run.py` 替 Python 插件做的事，少一条两边就会不一致：
+
+1. **监听 `MOSHAN_PORT`**。读不到就退到 `dev.port`，再退到 `port`，别写死。
+2. **`ping` 路径必须回 200**（`plugin.json` 的 `ping`，一般是 `/api/ping`）。两边基座
+   都靠它判「起来了没有」，装配台 `start` 会等它最多 20 秒，等不到就把进程组杀掉。
+3. **数据写 `MOSHAN_DATA_DIR`**，别写死路径。`dev` 车道会给一份独立目录，那就是
+   「测试不许碰真数据」的保证。
+4. **`exec` 真正的程序，不要多套一层 shell**，也别 fork 完自己退出 —— 中台停插件发的是
+   SIGTERM 到进程组，父进程先走会留下孤儿。
+
+打包与安装这条链上，可执行位是被保留的：`pack_one` 用 `zipfile.write` 记下
+`st_mode`，`unpack_pack` 解包时按 `external_attr` 还原，`launch_argv()` 起之前还会再补
+一次 `chmod +x`（`git clone`、手工复制都会丢位）。所以 `bin/xxx` 不用在两次提交之间
+反复 `chmod`。
+
+写完之后自检：
+
+```bash
+python3 tools/pluginctl.py check swifttest              # 清单与入口
+python3 tools/pluginctl.py install swifttest --lane dev --from dir
+python3 tools/pluginctl.py start swifttest --lane dev    # 起在 dev 车道，端口自动避开
+python3 tools/pluginctl.py stop swifttest --lane dev
+```
 
 实测过一份 446 KB 的 Rust 二进制，`run.py` 一行没改就跑起来了：拿到端口、`dev` 模式下
 数据落在插件的 `.dev/`、`/api/ping` 200。**协议本身是语言无关的，混用合法。**

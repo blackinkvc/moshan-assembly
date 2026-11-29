@@ -60,6 +60,14 @@ ID_RE = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
 REQUIRED = ("schema", "id", "name", "version", "summary", "category", "entry", "port")
 SKIP_DIRS = {"__pycache__", ".git", ".svn", "node_modules", ".dev", ".history"}
 
+# 插件入口认两种写法：
+#   run.py             Python 插件，用当前解释器起（约定见 docs/PLUGIN-WORKFLOW.md 第 4 节）
+#   run.command 这一类  任何可执行入口，直接 exec。Swift / Go / Rust 编出来的二进制、
+#                      以及包一层的 shell 壳脚本都走这条。
+# 后一组名字是和中台的 find_launcher() 对齐的：中台也是找这几个文件直接执行，
+# 所以同一个包在两边起法一致，插件里不用判自己在谁那儿。
+LAUNCHERS = ("run.command", "start.command", "run.sh", "start.sh")
+
 # 包地址不再指向任何线上站点（Pages 已下线）。写仓库内相对路径：
 # 装配台装包时把本地文件临时端到 127.0.0.1 交给中台 —— 中台只收 http(s)，
 # 但包本来就在本机，不需要绕网络，也不存在「线上那份和本地不一致」。
@@ -315,16 +323,25 @@ def check_one(p: dict, ports: dict) -> list[str]:
     if m.get("category") not in CAT_IDS:
         bad.append("category 不在八个分类里：%s" % ", ".join(CAT_IDS))
     entry = str(m.get("entry") or "")
-    if entry and not (d / entry).exists():
+    ef = (d / entry) if entry else None
+    if not entry:
+        bad.append("缺 entry（run.py，或 run.command 这类可执行入口）")
+    elif not ef.exists():
         bad.append("entry 指向的文件不存在：%s" % entry)
-    app = m.get("app") or []
-    if entry == "run.py":
+    elif entry.endswith(".py"):
+        app = m.get("app") or []
         if not isinstance(app, list) or not app:
             bad.append("用 run.py 时必须写 app（真正要执行的命令）")
         elif not app[0].endswith(".py") and not (d / app[0]).exists():
             bad.append("app[0] 既不是 .py 也不在本目录：%s" % app[0])
-    else:
-        bad.append("entry 应写 run.py（见 docs/PLUGIN-WORKFLOW.md 第 3 节）")
+    elif entry not in LAUNCHERS:
+        # 允许 entry 直接指二进制，但要有可执行位 —— 不然起的时候只会得到「权限不足」。
+        try:
+            if not ef.stat().st_mode & 0o111:
+                bad.append("entry（%s）既不是 %s，也没有可执行位"
+                           % (entry, " / ".join(LAUNCHERS)))
+        except OSError:
+            bad.append("entry（%s）读不到" % entry)
     if not str(m.get("ping") or "").startswith("/"):
         bad.append("ping 应是以 / 开头的路径")
     port = m.get("port")
@@ -376,19 +393,55 @@ def pid_file(pid: str, lane: str = "dev") -> Path:
     return lane_paths(lane, pid)["pid"]
 
 
+def launch_argv(p: dict) -> list[str]:
+    """这个插件该用什么命令起。返回 argv，cwd 由调用方设成插件目录。
+
+    run.py 用当前解释器跑；其余入口一律当可执行文件直接起。
+    Swift 编出来的二进制、外面包一层的壳脚本都走这条 —— 和中台的 find_launcher()
+    是同一套规则，所以同一个包在装配台和中台起法一致。
+
+    壳脚本要自己把 MOSHAN_PORT / MOSHAN_DATA_DIR 这些转给真正的程序，规则见
+    docs/PLUGIN-WORKFLOW.md 第 4 节；pluginctl 只负责把环境变量摆好。
+    """
+    d, m = p["dir"], p["m"]
+    pid = m.get("id") or d.name
+    entry = str(m.get("entry") or "").strip()
+    if not entry:
+        for name in LAUNCHERS:
+            if (d / name).is_file():
+                entry = name
+                break
+        else:
+            raise SystemExit("%s 没写 entry，目录里也没有 %s" % (pid, " / ".join(LAUNCHERS)))
+    f = d / entry
+    if not f.is_file():
+        raise SystemExit("%s 的 entry（%s）在目录里找不到" % (pid, entry))
+    if entry.endswith(".py"):
+        return [sys.executable, entry]
+    # 可执行位在 git clone、手工复制、解包这几条路上都可能丢，起之前补一次。
+    try:
+        mode = f.stat().st_mode
+        if not mode & 0o111:
+            os.chmod(f, mode | 0o755)
+    except OSError:
+        pass
+    return [str(f)]
+
+
 def cmd_run(args) -> int:
-    """前台跑。Ctrl-C 直接到插件进程（这里 exec 掉 run.py，中间不隔一层）。"""
+    """前台跑。Ctrl-C 直接到插件进程（这里 exec 掉入口，中间不隔一层）。"""
     lane = lane_of(args)
     p = find_installed(args.id, lane)
     m = p["m"]
     port = lane_port(m, lane, args.port)
     env = dev_env(p, port, args.data, lane)
+    argv = launch_argv(p)
     say("→ %s v%s  %s  %s  车道 %s" % (m.get("id"), m.get("version"), p["dir"],
                                   "http://127.0.0.1:%d/" % port, lane))
     if m.get("ping"):
         say("  ping %s   （Ctrl-C 停）" % m["ping"])
     os.chdir(p["dir"])
-    os.execvpe(sys.executable, [sys.executable, "run.py"], env)
+    os.execvpe(argv[0], argv, env)
     return 0
 
 
@@ -433,13 +486,14 @@ def cmd_start(args) -> int:
         # 和中台那份的 data_default 是两个完全不同的地方。
         data = str(p["dir"] / ".dev" / "data") if lane == "dev" else str(m.get("data_default") or "")
     env = dev_env(p, port, data, lane)
+    argv = launch_argv(p)
     paths["run"].mkdir(parents=True, exist_ok=True)
     log = paths["log"]
     fh = open(log, "ab")
     fh.write(b"\n=== " + now().encode() + b" ===\n")
     fh.flush()
     proc = subprocess.Popen(
-        [sys.executable, "run.py"], cwd=p["dir"], env=env,
+        argv, cwd=p["dir"], env=env,
         stdout=fh, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
         start_new_session=True,                            # 关掉终端 / 工具退出都不带走它
     )
