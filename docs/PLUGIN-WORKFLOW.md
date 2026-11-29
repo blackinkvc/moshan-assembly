@@ -2,6 +2,10 @@
 
 > 一句话：**插件是一个目录**。目录里有 `plugin.json`（是什么）和 `run.py`（怎么起）。
 > 源码放在本仓库 `plugins/<分类>/<id>/`，中台从这个仓库装包，装配台直接跑这份源码。
+>
+> 要让 agent 替你造一个插件，别让它读完整份规范再猜 —— 把
+> [`docs/PLUGIN-PROMPT.md`](PLUGIN-PROMPT.md) 整份丢给它（那是本文的执行版，
+> 已经按 Swift 模板 / `/api/cards` 契约写好了流程、硬约定和验收清单）。
 
 这份文档是规则本身。代码在 `tools/pluginctl.py`，模板在 `plugins/_template/`。
 两者不一致时以本文档为准，然后改代码。

@@ -28,6 +28,8 @@ publish/
 docs/*
 # 例外：插件规则是给 clone 的人看的，必须进库
 !docs/PLUGIN-WORKFLOW.md
+# 例外：造插件的提示词（复制给 agent 就能开工），跟规则一样必须进库
+!docs/PLUGIN-PROMPT.md
 
 # Tauri 编译产物与生成物（几百 MB，可随时重建）
 app/src-tauri/target/
