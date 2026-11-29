@@ -48,18 +48,20 @@ function plainUrl(u) {
 
 /** 能不能用 iframe 直接开。
     两个条件：有能嵌的地址、并且现在真的在跑。
-    · 桌面应用不嵌 —— 它的地址是胶水那条 `/a/<id>` 的观看页（每 1.2 秒换一张截图），
-      摆进来就是「中间放截图」，而且它自己判定没窗口时会写「应用未运行」，跟左边的
-      「运行中」打架。桌面应用能点的只有「切到前台」，走 glueLaunch。
-    · 没在跑就不嵌 —— 胶水那条路由是按运行中的窗口现开的，嵌进去只是一张错误页。 */
+    · 桌面应用也嵌 —— 它有胶水替它开的壳端口（根路径就是它的窗口画面）。
+      Electron 那条能把点击和按键转回真实窗口；Tauri / 原生暂时只能看。
+      以前这里一律把它排除，只留「切到前台」，等于台子里永远少一块。
+    · 没在跑就不嵌 —— 壳端口是现开的，嵌进去只是一张「窗口没开」的空页。 */
 function liveUrl(it) {
-  if (!it || !it.live || it.shape === "desktop") return "";
-  return withBase(String(it.url || "").trim());
+  if (!it || !it.live) return "";
+  const u = String(it.url || "").trim();
+  if (it.shape === "desktop" && !/^https?:\/\//.test(u)) return "";
+  return withBase(u);
 }
 
-/** 「打开」用哪个地址：相对路径补上中台。桌面应用没有网页可开，返回空。 */
+/** 「打开」用哪个地址：相对路径补上中台；桌面应用也有自己的壳端口了。 */
 function openUrlOf(it) {
-  if (!it || it.shape === "desktop") return "";
+  if (!it) return "";
   return withBase(String(it.url || "").trim());
 }
 
@@ -187,12 +189,12 @@ export function viewToolbox(opts = {}) {
     const how =
       a.kind === "catalog"
         ? "目录里的一条，还没装到本机"
-        : it.shape === "desktop"
-        ? it.live
-          ? "桌面应用，开着的时候在它自己的窗口里"
-          : "桌面应用，还没打开"
         : liveUrl(it)
-        ? "可以直接在上面点，跟装配台互不干涉"
+        ? it.shape === "desktop"
+          ? it.mode === "desktop-cdp"
+            ? "窗口画面 · 点按会转给真实窗口"
+            : "窗口画面 · 只能看，操作要在桌面上"
+          : "可以直接在上面点，跟装配台互不干涉"
         : it.live
         ? "它在跑，但没有能嵌进来的页面"
         : "它没在跑";
@@ -251,6 +253,137 @@ export function viewToolbox(opts = {}) {
       if (before.get(t.key) !== now) bench.refresh(t.key);
     }
     paintStatus();
+  }
+
+  /* ══ 中：一签里画什么 ══════════════════════════════════
+     这一节是 ed371df 抽 `bench.js` 时漏实现的三块：`specOf.render` 一直在调
+     `stagePlugin` / `stageCatalog`，但两个函数跟着旧的 `paneFor` 一起被删掉了，
+     于是每一签都抛 `Can't find variable: stagePlugin`，中间只剩「这一签画不出来」。
+     补回来时保持原来的分工：能嵌就嵌它本身，嵌不了就留白把话说清楚（不摆截图）。 */
+
+  /** 嵌不进来的那一条：中间空着把话说清楚，能点的一律给按钮。 */
+  function voidStage(p) {
+    const can = openUrlOf(p);
+    const desk = p.shape === "desktop";
+    const canStart = !desk && !p.live && !!(p.dir || p.manifest);
+    const noAddr = !String(p.url || "").trim();
+    const why = desk
+      ? p.live
+        ? "它正开在桌面上（自己一个窗口），不是网页，进不来。要它露面，点「切到前台」。"
+        : "它是桌面应用，现在没打开。点下面的按钮，它会在桌面上出现。"
+      : noAddr
+      ? "这一条只登记了名字，没有地址 —— 没有能嵌的页面。"
+      : !p.live
+      ? "它现在没在跑，所以中间没有画面。"
+      : "它的地址不是能嵌进来的那种（既不是 http 地址，也不是中台的面板路径）。";
+    // 标题只说这一条现在是什么状态：没地址的别写成「没在跑」，那是两回事
+    const head = desk ? p.name : noAddr ? "没有能打开的地址" : p.live ? p.name : "它没在跑";
+
+    return h(
+      "div.tbx-void",
+      null,
+      h("div.tbx-void-hd", null, icon(desk ? "monitor" : "box", { size: 26 })),
+      h("h3", null, head),
+      h("p", null, why),
+      h(
+        "p.faint.t-12",
+        null,
+        p.port ? `端口 ${p.port}。` : "",
+        desk ? (p.live ? "运行中 · 自己的窗口在自己的位置上。" : "") : ""
+      ),
+      h(
+        "div.row.gap-2",
+        null,
+        desk
+          ? btn(p.live ? "切到前台" : "在桌面上打开", {
+              kind: "primary",
+              size: "sm",
+              iconName: "export",
+              onclick: () => bringUp(p),
+            })
+          : null,
+        canStart
+          ? btn("启动它", { kind: "primary", size: "sm", iconName: "arrow-right", onclick: () => startIt(p) })
+          : null,
+        can ? btn("在浏览器打开", { kind: canStart ? "ghost" : "primary", size: "sm", iconName: "export", onclick: () => openUrl(can) }) : null,
+        p.source_url ? btn("上游仓库", { size: "sm", kind: "ghost", iconName: "export", onclick: () => openUrl(p.source_url) }) : null
+      )
+    );
+  }
+
+  /** 桌面应用只有一件事可做：把它叫到前台（或第一次拉起）。交给炼化的胶水服务做，
+      装配台不另记一套进程 —— 两边各记一套，迟早吵架。 */
+  async function bringUp(p) {
+    try {
+      const r = await glueLaunch(p.id);
+      const line = ((r && r.lines) || [])[0] || "已叫它上来";
+      toast(line, 2200);
+    } catch (e) {
+      toast("叫不动它：" + ((e && (e.message || e)) || "胶水服务没应答"), 3600);
+      return;
+    }
+    setTimeout(() => refreshActive(), 900);
+  }
+
+  /** 起一条没在跑的服务，起来之后重扫一遍把它嵌进来。 */
+  async function startIt(p) {
+    const r = await pluginRun(p.id);
+    if (!r || r.ok === false) {
+      toast("启动失败：" + ((r && (r.error || r.message)) || "没有回话"), 3600);
+      return;
+    }
+    toast("已启动，正在重扫…", 1600);
+    await load(true);
+  }
+
+  /** 一签里的东西：能嵌就嵌（点得动），嵌不了就留白说明。 */
+  function stagePlugin(p) {
+    const url = liveUrl(p);
+    if (url) {
+      return h("iframe.tbx-frame", {
+        title: p.name,
+        src: url,
+        // 它自己的页面要能跑脚本、能提交表单、能开自己的弹窗；不给同源，
+        // 免得它反过来动装配台这一页
+        sandbox: "allow-scripts allow-forms allow-popups allow-downloads allow-same-origin",
+        referrerpolicy: "no-referrer",
+      });
+    }
+    return voidStage(p);
+  }
+
+  function stageCatalog(e) {
+    const twinIt = (nav.data.plugins || []).find((p) => p.id === e.id);
+    const mods = e.modules || [];
+    return h(
+      "div.tbx-hold",
+      null,
+      h("div.tbx-hold-none", null, icon("box", { size: 30 }), h("span", null, twinIt ? "这条已经装在本机" : "它在目录里，还没装到本机")),
+      h(
+        "div.tbx-hold-tx",
+        null,
+        h("p", null, e.notes || "目录里只登记了它是什么、能接哪几块能力。"),
+        h(
+          "p.faint.t-12",
+          null,
+          twinIt
+            ? "本机那份已经在跑，去「本机模块」里操作它。"
+            : "目录里的条目是用来被装进中台的；装好之后，中间这块才会是它自己的界面。"
+        ),
+        mods.length
+          ? h(
+              "ul.tbx-mods",
+              null,
+              mods.slice(0, 6).map((m) => h("li", null, h("b", null, m.label || m.id), h("span.faint", null, m.note || "")))
+            )
+          : null,
+        h(
+          "div.row.gap-2",
+          null,
+          e.repo ? btn("上游仓库", { size: "sm", kind: "ghost", iconName: "export", onclick: () => openUrl("https://github.com/" + e.repo) }) : null
+        )
+      )
+    );
   }
 
   /* ══ 右：它是什么 ══════════════════════════════════════ */

@@ -132,25 +132,26 @@ function buildShell(root) {
 }
 
 function sidebarFooter() {
+  /* 页脚压成一行：原先「怎么用 / 偏好设置 / 版本」竖着占了 99px，
+     而侧栏放不下的正是下面那棵树。三个东西都不常用，并成一行够用。 */
   return h(
     "div.sidebar-ft",
     null,
     h(
-      "button.nav-item",
-      { onclick: () => openHelp() },
-      icon("help", { size: 15 }),
+      "button.sb-ft-b",
+      { onclick: () => openHelp(), title: "怎么用（快捷键、动线）" },
+      icon("help", { size: 13 }),
       h("span", null, "怎么用")
     ),
     h(
-      "button.nav-item",
-      { onclick: () => openPrefs() },
-      icon("gear", { size: 15 }),
-      h("span", null, "偏好设置")
+      "button.sb-ft-b",
+      { onclick: () => openPrefs(), title: "偏好设置" },
+      icon("gear", { size: 13 }),
+      h("span", null, "偏好")
     ),
     h(
       "div.ver",
-      null,
-      isTauri ? "桌面版" : "浏览器预览",
+      { title: isTauri ? "桌面版" : "浏览器预览" },
       h("span.mono", null, S.info ? "v" + S.info.version : "")
     )
   );
@@ -229,6 +230,11 @@ function renderNav() {
   } else {
     navEl.classList.toggle("nav--fill", !!mount);
   }
+
+  /* 「整列让给列表」是树那边的状态，但页面换了人就得收回来 ——
+     否则换到没有树的一页，导航还是藏着的，整条侧栏空成一根。
+     有树的页会由 nav-list 自己按记着的状态再挂上去。 */
+  if (!mount) navEl.closest(".sidebar")?.removeAttribute("data-solo");
 
   // 高亮只动这一处：不重建节点，悬停态和滚动位置都还在
   for (const b of navEl.querySelectorAll("button.nav-item[data-nav-id]")) {

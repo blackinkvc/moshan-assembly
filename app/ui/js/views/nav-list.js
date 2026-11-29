@@ -45,7 +45,7 @@ let live = null;
 /* 切页会重建视图，列表 DOM 跟着重画 —— 但「刚才看的哪一条」不该跟着丢。
    记住标签页、选中的那条、哪几组是收起来的，页面再建起来时照原样接上（数据本身有
    bridge 的缓存，立刻就能画出来）。搜索词不记：回来时看见一份被过滤过的列表更让人犯迷糊。 */
-const KEEP = { tab: "plugins", sel: null, fold: new Set() };
+const KEEP = { tab: "plugins", sel: null, fold: new Set(), solo: false };
 
 /**
  * @param {object} o
@@ -79,9 +79,10 @@ export function createNavList(o = {}) {
     },
   });
 
-  /* macOS 的滚动条是浮层，不滚就不显形 —— 光靠它就等于没有提示。
-     这里在底边压一颗「还有 N 条」：滚到底自动消失，点一下往下翻一屏。 */
-  const moreEl = h("button.tbx-more", { type: "button", hidden: true, onclick: () => listEl.scrollBy({ top: listEl.clientHeight - 60, behavior: "smooth" }) });
+  /* 底边那颗按钮干两件事（macOS 的滚动条是浮层，不滚就不显形，光靠它等于没提示）：
+     平常是「还有 N 条 · 放大」—— 点一下把整列让给列表；放大之后是「收回上面的导航」。
+     20 条模块挤在 200px 里怎么都得滚，所以给一条「一次看完」的路。 */
+  const moreEl = h("button.tbx-more", { type: "button", hidden: true, onclick: () => setSolo(!KEEP.solo) });
 
   const el = h(
     "aside.tbx-col.tbx-side",
@@ -91,8 +92,43 @@ export function createNavList(o = {}) {
     moreEl
   );
 
+  /** 整列只留树：把上面几组导航与页脚让开（CSS 见 .sidebar[data-solo]）。
+      只在树真的挂在侧栏里时有效 —— 侧栏收起时它待在页面里，没有「让开」这回事。 */
+  function applySolo() {
+    const side = el.closest(".sidebar");
+    const on = !!KEEP.solo && !!side && S.sidebar !== false;
+    // 写 "on" 而不是 toggleAttribute 的空值：CSS 那边是按 [data-solo="on"] 认的
+    if (side) {
+      if (on) side.setAttribute("data-solo", "on");
+      else side.removeAttribute("data-solo");
+    }
+  }
+
+  function setSolo(on) {
+    KEEP.solo = on;
+    applySolo();
+    syncMore();
+  }
+
+  /* 放大态把上面几组导航藏起来了 —— 进去之后只留底边那颗「收回」不够坦然，
+     Esc 也得能出来（这是唯一一个「把导航藏起来」的状态，不能只有一条出路）。 */
+  const onKey = (e) => {
+    if (e.key === "Escape" && KEEP.solo) {
+      e.preventDefault();
+      setSolo(false);
+    }
+  };
+  window.addEventListener("keydown", onKey);
+
   /** 折线以下还剩几条（含只露半条的）。 */
   function syncMore() {
+    if (KEEP.solo) {
+      moreEl.hidden = false;
+      moreEl.textContent = "收回上面的导航 ↑";
+      moreEl.title = "把「装配 / 资源 / 工作台」那几组放回来";
+      return;
+    }
+    moreEl.title = "点一下把整列让给列表";
     // 到底了就别再喊「还有」—— 滚动位置比逐条量更准，先看它
     if (listEl.scrollTop + listEl.clientHeight >= listEl.scrollHeight - 8) {
       moreEl.hidden = true;
@@ -101,7 +137,7 @@ export function createNavList(o = {}) {
     const box = listEl.getBoundingClientRect();
     const left = [...listEl.querySelectorAll(".tbx-item")].filter((n) => n.getBoundingClientRect().bottom > box.bottom - 2).length;
     moreEl.hidden = left === 0;
-    if (left) moreEl.textContent = `还有 ${left} 条 ↓`;
+    if (left) moreEl.textContent = `还有 ${left} 条 · 放大 ↓`;
   }
   let raf = 0;
   listEl.addEventListener("scroll", () => {
@@ -278,6 +314,7 @@ export function createNavList(o = {}) {
     const target = inline ? inlineEl : slotEl;
     if (target && el.parentElement !== target) target.replaceChildren(el);
     if (o.onPlace) o.onPlace(inline);
+    applySolo();
   };
 
   const dropSub = subscribe(place);
@@ -313,6 +350,7 @@ export function createNavList(o = {}) {
     unmount() {
       if (live === api) live = null;
       dropSub();
+      window.removeEventListener("keydown", onKey);
     },
     load,
     paint,

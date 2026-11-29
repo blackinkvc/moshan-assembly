@@ -123,20 +123,35 @@ html.is-tauri .topbar { padding-left: 84px; }
 
 .sidebar .scroll { flex: 1 1 auto; min-height: 0; }
 
-/* 侧栏底部：帮助/设置/版本 */
+/* 侧栏底部：帮助/设置/版本。一行就够 —— 竖着排要吃掉近百像素，
+   而侧栏最缺的正是那一块高度（见下面 .nav-slot）。 */
 .sidebar-ft {
   display: flex;
-  flex-direction: column;
+  align-items: center;
   gap: 2px;
-  padding-top: var(--sp-2);
+  padding-top: 6px;
   border-top: 1px solid var(--line);
 }
-.ver {
-  display: flex;
-  justify-content: space-between;
-  padding: 2px var(--sp-2) 0;
+.sb-ft-b {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: var(--r-sm);
+  color: var(--ink-3);
   font-size: var(--fs-11);
+  white-space: nowrap;
+}
+.sb-ft-b:hover { background: var(--surface); color: var(--ink); }
+.sb-ft-b .ico { width: 13px; height: 13px; color: var(--ink-4); }
+.sidebar-ft .ver {
+  margin-left: auto;
+  padding: 0 2px 0 4px;
+  font-size: 10px;
+  font-family: var(--font-mono);
   color: var(--ink-4);
+  white-space: nowrap;
 }
 
 /* ══ 主区 ══════════════════════════════════════════════════ */
@@ -2896,6 +2911,15 @@ html[data-theme="dark"] .mchip {
    让位的应该是下面那棵树，它自己会滚。 */
 .nav--fill > .nav-item,
 .nav--fill > .nav-label { flex: 0 0 auto; }
+
+/* 有树的那几页把导航收紧一档：684 高的窗口里，五条导航 + 四个组标题原先吃掉
+   379px，树只剩 199px（列表实际 83px，20 个模块只露得出一条）。导航是「去哪儿」，
+   树是「这儿有什么」—— 同一屏都在用，不能一方把另一方挤没。 */
+.nav--fill > .nav-item { height: 27px; }
+.nav--fill > .nav-label { padding: 7px var(--sp-2) 1px; }
+.sidebar-ft .nav-item { height: 27px; }
+.sidebar-ft .ver { padding: 1px var(--sp-2) 0; }
+
 /* 这条线很重要：它把「导航」和「本机装着的东西」分成两块 ——
    不然列表紧贴在「工作台」那一项下面，看着像是那一项展开的内容。 */
 .nav-slot {
@@ -2903,9 +2927,23 @@ html[data-theme="dark"] .mchip {
   /* basis 用 0 而不是 auto：auto 会让树按内容高度参与分配，内容一长就把
      上面的导航项挤扁（同一条抖动）。basis 0 = 只吃剩下的空间，剩下的给树滚。 */
   flex: 1 1 0; min-height: 0; display: flex;
-  margin-top: 8px; padding-top: 8px; padding-bottom: 6px;
+  margin-top: 6px; padding-top: 6px; padding-bottom: 4px;
   border-top: 1px solid var(--line);
 }
+
+/* ══ 侧栏放大：整列只留树 ══════════════════════════════════
+   20 条模块塞进 200px 怎么都得滚。想通读一遍时按树底下那颗「放大」，
+   把上面几组导航与页脚暂时让开，列表拿到整个侧栏的高度；再按一次回来。
+   状态挂在 .sidebar 上（不是 .nav-slot）：要藏的是它的兄弟节点。 */
+.sidebar[data-solo="on"] > .scroll > .nav-item,
+.sidebar[data-solo="on"] > .scroll > .nav-label,
+.sidebar[data-solo="on"] > .sidebar-ft { display: none; }
+.sidebar[data-solo="on"] .nav-slot {
+  margin-top: 0; padding-top: 0; border-top: 0;
+}
+/* 放大态没有「工作台」那一行可看，标题栏顶上补一条：告诉人这是整列，
+   以及从哪儿回去（底边那颗按钮也会变成「收回」）。 */
+.sidebar[data-solo="on"] .tbx-side-hd { padding-top: 2px; }
 
 /* 列表比这一屏长得多（24 条 vs 十来条的窗口高）。macOS 的滚动条默认是浮层、
    不滚就不显形 —— 看上去就像「后面的条目没了」。这里把滚动条钉成常显：
@@ -2972,9 +3010,14 @@ html[data-theme="dark"] .mchip {
   background: transparent;
 }
 .tbx-side { position: relative; }
-.nav-slot .tbx-side-hd { padding: 0 0 7px; border-bottom: 0; }
-.nav-slot .tbx-list { padding: 0; gap: 3px; }
-.nav-slot .tbx-item { padding: 5px 8px; gap: 1px; border-color: transparent; background: transparent; }
+.nav-slot .tbx-side-hd { padding: 0 0 6px; border-bottom: 0; gap: 6px; }
+.nav-slot .tbx-side-hd .seg button { height: 24px; }
+.nav-slot .tbx-search { height: 26px; }
+.nav-slot .tbx-list { padding: 0; gap: 2px; }
+/* 侧栏里条目只留两行（名字+状态）：第三行的摘要和右栏那段是同一句话，
+   203px 宽里它是把列表压成一条缝的主要成本。要看功能介绍，右栏一直在。 */
+.nav-slot .tbx-it-sum { display: none; }
+.nav-slot .tbx-item { padding: 4px 7px 5px; gap: 1px; border-color: transparent; background: transparent; }
 .nav-slot .tbx-item:hover { border-color: var(--line); background: var(--surface); }
 .nav-slot .tbx-item[aria-selected="true"] {
   border-color: var(--brass-line);
