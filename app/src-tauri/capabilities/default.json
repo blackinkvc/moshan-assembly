@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "主窗口的基础权限：应用信息、事件、窗口操作。Tauri 2 没有这份文件时不会给窗口任何 core 权限，invoke 会被 ACL 全部拒掉，页面 boot 到 hydrate 就断，界面一片白。",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}
