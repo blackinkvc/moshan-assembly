@@ -5,10 +5,18 @@ import Foundation
 //   <root>/<主题>/<文章>/article.json   元数据
 //   <root>/<主题>/<文章>/正文.md        正文（Markdown 极简五种块）
 //   <root>/<主题>/<文章>/images/*.png   正文里的图
-//   <root>/_已读.json {"rels":[...]}    已读
-//   <root>/_收藏.json {"dirs":[...]}    收藏
+//   <root>/_已读.json {"rels":[...]}            已读
+//   <root>/_收藏.json {"dirs":[...]}            收藏
+//   <root>/_喜欢作者.json {"authors":[...]}     喜欢作者
+//   <root>/_书签.json {"items":{rel:{pct,at}}}  读到哪（滚动比例 0~1）
+//   <root>/<主题>/<文章>/annotations.json       划线 + 笔记
 //
 // 跟 Python 版共用同一批文件：谁写的另一边都认，可以并存对照。
+//
+// 划线 offset 的口径（别自己发明）：Python 版全在浏览器里算，用的是 JS 的
+// `Range.toString().length` 与 `String.slice()`，也就是 **UTF-16 索引**，
+// 不是 Unicode 标量。Swift 这边只做透传和清洗，绝不用 String.count /
+// unicodeScalars 去碰 start / end —— 一碰就整体错位。
 
 struct Article {
     var rel: String          // "科技/xxx"
@@ -26,15 +34,19 @@ struct Article {
     var mtime: Double
     var isRead: Bool = false
     var isFav: Bool = false
+    var isLiked: Bool = false      // 喜欢作者（按作者名，不是按篇）
+    var bmPct: Double? = nil       // 有书签才有值
 
     func json() -> [String: Any] {
-        return [
+        var o: [String: Any] = [
             "rel": rel, "topic": topic, "title": title, "author": author,
             "platform": platform, "url": url, "chars": chars,
             "saved_at": savedAt, "published_at": publishedAt, "tags": tags,
             "note_count": noteCount, "hl_count": hlCount,
-            "read": isRead, "fav": isFav,
+            "read": isRead, "fav": isFav, "liked": isLiked,
         ]
+        if let p = bmPct { o["bm"] = p }
+        return o
     }
 }
 
@@ -58,6 +70,14 @@ enum Store {
         return f.string(from: Date())
     }
 
+    /// Python 版写的是 `%Y-%m-%d %H:%M:%S`，状态文件的 `at` 一律照这个，别混两种。
+    static func stampNow() -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        return f.string(from: Date())
+    }
+
     static func isDir(_ u: URL) -> Bool {
         var d: ObjCBool = false
         return fm.fileExists(atPath: u.path, isDirectory: &d) && d.boolValue
@@ -72,6 +92,29 @@ enum Store {
         guard let d = try? Data(contentsOf: u),
               let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] else { return [:] }
         return o
+    }
+
+    /// 纯数组格式的老文件也要认（favstore 的 `_load` 就兼容这一种）。
+    static func stringList(_ u: URL, _ keys: [String]) -> [String] {
+        guard let d = try? Data(contentsOf: u) else { return [] }
+        if let arr = (try? JSONSerialization.jsonObject(with: d)) as? [Any] {
+            return arr.compactMap { $0 as? String }.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        }
+        guard let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] else { return [] }
+        for k in keys {
+            if let arr = o[k] as? [Any] {
+                return arr.compactMap { $0 as? String }.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+            }
+        }
+        return []
+    }
+
+    static func num(_ v: Any?) -> Double {
+        if let d = v as? Double { return d }
+        if let i = v as? Int { return Double(i) }
+        if let s = v as? String, let d = Double(s) { return d }
+        if let n = v as? NSNumber { return n.doubleValue }
+        return 0
     }
 
     /// `_已读.json` / `_收藏.json` 都是 {"<key>":[...]}，取出来当集合用。
@@ -103,6 +146,8 @@ enum Store {
 
         let readRels = stringSet(root.appendingPathComponent("_已读.json"), "rels")
         let favRels = stringSet(root.appendingPathComponent("_收藏.json"), "dirs")
+        let likedAuthors = likes(root)
+        let bms = bookmarks(root)
 
         guard let names = try? fm.contentsOfDirectory(atPath: root.path) else { return lib }
         var arts: [Article] = []
@@ -151,6 +196,8 @@ enum Store {
                 )
                 a.isRead = readRels.contains(rel)
                 a.isFav = favRels.contains(rel)
+                a.isLiked = !a.author.isEmpty && likedAuthors.contains(a.author)
+                a.bmPct = bms[rel]
                 arts.append(a)
             }
         }
@@ -243,13 +290,127 @@ enum Store {
         let u = root.appendingPathComponent("_已读.json")
         var rels = stringSet(u, "rels")
         if on { rels.insert(rel) } else { rels.remove(rel) }
-        writeJSON(u, ["rels": rels.sorted()])
+        writeJSON(u, ["rels": rels.sorted(), "at": stampNow()])
     }
 
     static func setFav(_ root: URL, _ rel: String, _ on: Bool) {
         let u = root.appendingPathComponent("_收藏.json")
         var dirs = stringSet(u, "dirs")
         if on { dirs.insert(rel) } else { dirs.remove(rel) }
-        writeJSON(u, ["dirs": dirs.sorted(), "at": nowISO()])
+        writeJSON(u, ["dirs": dirs.sorted(), "at": stampNow()])
+    }
+
+    // MARK: - 喜欢作者
+
+    /// 键名以 `authors` 为准，老文件里的 likes / names、以及纯数组格式都照读。
+    static func likes(_ root: URL) -> Set<String> {
+        Set(stringList(root.appendingPathComponent("_喜欢作者.json"),
+                       ["authors", "likes", "names"]))
+    }
+
+    @discardableResult
+    static func setLike(_ root: URL, _ name: String, _ on: Bool) -> Set<String> {
+        var s = likes(root)
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !n.isEmpty {
+            if on { s.insert(n) } else { s.remove(n) }
+        }
+        writeJSON(root.appendingPathComponent("_喜欢作者.json"),
+                  ["authors": s.sorted(), "at": stampNow()])
+        return s
+    }
+
+    // MARK: - 书签（记「读到哪」）
+    //
+    // 存的是滚动比例而不是字符偏移：正文没有稳定的「第几段」，图片懒加载还会
+    // 不停改高度，比例比偏移经得住。
+
+    static func bookmarks(_ root: URL) -> [String: Double] {
+        let o = dict(root.appendingPathComponent("_书签.json"))
+        guard let items = o["items"] as? [String: Any] else { return [:] }
+        var out: [String: Double] = [:]
+        for (rel, v) in items {
+            guard let d = v as? [String: Any] else { continue }
+            out[rel] = max(0, min(1, num(d["pct"])))
+        }
+        return out
+    }
+
+    /// pct = nil → 删掉这条书签。
+    @discardableResult
+    static func setBookmark(_ root: URL, _ rel: String, _ pct: Double?) -> [String: Double] {
+        var items = bookmarks(root)
+        if let p = pct { items[rel] = max(0, min(1, p)) } else { items.removeValue(forKey: rel) }
+        let at = stampNow()
+        var obj: [String: Any] = [:]
+        for (k, v) in items { obj[k] = ["pct": v, "at": at] }
+        writeJSON(root.appendingPathComponent("_书签.json"), ["items": obj, "at": at])
+        return items
+    }
+
+    // MARK: - 划线 / 笔记（每篇一个 annotations.json）
+
+    static let emptyAnnot: [String: Any] = ["notes": [], "highlights": [], "updated_at": ""]
+
+    static func annot(_ root: URL, _ rel: String) -> [String: Any] {
+        guard let d = articleDir(root, rel) else { return emptyAnnot }
+        let o = dict(d.appendingPathComponent("annotations.json"))
+        if o.isEmpty { return emptyAnnot }
+        let notes = (o["notes"] as? [Any])?.compactMap { $0 as? [String: Any] } ?? []
+        let highs = (o["highlights"] as? [Any])?.compactMap { $0 as? [String: Any] } ?? []
+        return [
+            "notes": notes,
+            "highlights": highs,
+            "updated_at": (o["updated_at"] as? String) ?? "",
+        ]
+    }
+
+    /// 整体覆盖保存（内容不大，整体覆盖最不容易出岔子，跟 Python 版一致）。
+    /// start / end 只做搬运，不重算 —— 见文件头的 offset 口径说明。
+    static func saveAnnot(_ root: URL, _ rel: String, notes: [Any], highlights: [Any]) -> [String: Any] {
+        guard let d = articleDir(root, rel) else { return ["ok": false, "error": "找不到这篇文章"] }
+
+        func str(_ v: Any?, _ max: Int) -> String {
+            let s = (v as? String) ?? ""
+            return String(s.prefix(max))
+        }
+        func idx(_ v: Any?) -> Int { max(0, Int(num(v))) }
+
+        var cn: [[String: Any]] = []
+        for x in notes {
+            guard let n = x as? [String: Any] else { continue }
+            let text = str(n["text"], 8000)
+            if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { continue }
+            cn.append([
+                "id": str(n["id"], 64),
+                "text": text,
+                "created_at": str(n["created_at"], 32),
+                "updated_at": str(n["updated_at"], 32),
+            ])
+        }
+
+        var ch: [[String: Any]] = []
+        for x in highlights {
+            guard let h = x as? [String: Any] else { continue }
+            let text = str(h["text"], 2000)
+            if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { continue }
+            var color = str(h["color"], 12)
+            if color.isEmpty { color = "yellow" }
+            ch.append([
+                "id": str(h["id"], 64),
+                "start": idx(h["start"]),
+                "end": idx(h["end"]),
+                "text": text,
+                "note": str(h["note"], 4000),
+                "color": color,
+                "created_at": str(h["created_at"], 32),
+            ])
+        }
+
+        let clean: [String: Any] = [
+            "schema": 1, "notes": cn, "highlights": ch, "updated_at": stampNow(),
+        ]
+        writeJSON(d.appendingPathComponent("annotations.json"), clean)
+        return ["ok": true, "notes": cn.count, "highlights": ch.count]
     }
 }

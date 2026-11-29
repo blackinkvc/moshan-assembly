@@ -92,7 +92,9 @@ func cardsBody() -> String {
     } else {
         let unread = lib.articles.count - lib.readCount
         let latest = lib.articles.first?.savedAt.prefix(10) ?? ""
+        let bmN = Store.bookmarks(root).count
         card["subtitle"] = "\(lib.articles.count) 篇 · \(lib.topics.count) 个主题"
+            + (bmN > 0 ? " · 书签 \(bmN)" : "")
             + (latest.isEmpty ? "" : " · 最近 \(latest)")
         card["value"] = unread
         card["unit"] = "篇"
@@ -121,7 +123,11 @@ func itemsBody(_ limit: Int) -> String {
             "sub": sub.joined(separator: " · "),
         ]
         if !a.savedAt.isEmpty { it["time"] = String(a.savedAt.prefix(10)) }
-        if !a.isRead { it["badge"] = "未读" }
+        if let p = a.bmPct, p > 0.005 {
+            it["badge"] = "读到 \(Int((p * 100).rounded()))%"
+        } else if !a.isRead {
+            it["badge"] = "未读"
+        }
         return it
     }
     guard let d = try? JSONSerialization.data(withJSONObject: ["items": rows], options: [.sortedKeys]),
@@ -135,6 +141,8 @@ func dataBody() -> String {
         "articles": lib.articles.map { $0.json() },
         "topics": lib.topics,
         "tags": lib.tags,
+        "bookmarks": Store.bookmarks(root),
+        "likes": Store.likes(root).sorted(),
         "generated_at": lib.generatedAt,
     ]
     guard let d = try? JSONSerialization.data(withJSONObject: obj, options: [.sortedKeys]),
@@ -207,6 +215,49 @@ func handle(_ req: Request) -> Response {
     case ("POST", "/api/rebuild"):
         reload()
         return .json(["ok": true, "count": snapshot().articles.count])
+
+    // 书签：pct 为 null 表示取消
+    case ("POST", "/api/bm"):
+        let b = bodyDict(req)
+        guard let rel = b["rel"] as? String, Store.safeRel(rel) != nil else {
+            return .json(["ok": false, "error": "rel 不合法"], status: 400)
+        }
+        let pct: Double? = (b["pct"] == nil || b["pct"] is NSNull) ? nil : Store.num(b["pct"])
+        let items = Store.setBookmark(root, rel, pct)
+        reload()
+        return .json(["ok": true, "pct": pct ?? -1, "bookmarks": items])
+
+    // 喜欢作者：按作者名，一篇都不涉及
+    case ("POST", "/api/like"):
+        let b = bodyDict(req)
+        guard let name = b["author"] as? String,
+              !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return .json(["ok": false, "error": "author 为空"], status: 400)
+        }
+        let s = Store.setLike(root, name, (b["on"] as? Bool) ?? true)
+        reload()
+        return .json(["ok": true, "likes": s.sorted()])
+
+    // 划线 / 笔记
+    case ("GET", "/api/annot"):
+        let rel = req.query["rel"] ?? ""
+        guard Store.safeRel(rel) != nil else {
+            return .json(["ok": false, "error": "rel 不合法"], status: 400)
+        }
+        var o = Store.annot(root, rel)
+        o["ok"] = true
+        return .json(o)
+
+    case ("POST", "/api/annot"):
+        let b = bodyDict(req)
+        guard let rel = b["rel"] as? String, Store.safeRel(rel) != nil else {
+            return .json(["ok": false, "error": "rel 不合法"], status: 400)
+        }
+        let notes = (b["notes"] as? [Any]) ?? []
+        let highs = (b["highlights"] as? [Any]) ?? []
+        let r = Store.saveAnnot(root, rel, notes: notes, highlights: highs)
+        reload()
+        return .json(r, status: (r["ok"] as? Bool) == true ? 200 : 500)
 
     case ("GET", "/"), ("GET", "/index.html"):
         return .html(pageHTML())
