@@ -1,0 +1,21 @@
+{
+ "schema": "moshan.plugin/1",
+ "id": "reader",
+ "name": "阅读",
+ "version": "0.1.0",
+ "summary": "本地看 08-阅读 里存下来的文章：主题 / 正文 / 配图 / 已读",
+ "note": "Swift 重写版，替代 cuntu/reader.py。中台里 id 同名，会顶掉内置那条。",
+ "category": "read",
+ "glyph": "reader",
+ "group": "plugin",
+ "kind": "service",
+ "entry": "run.command",
+ "port": 8775,
+ "dev": { "port": 8885 },
+ "url": "http://127.0.0.1:8775/",
+ "ping": "/api/ping",
+ "data_env": "MOSHAN_DATA_DIR",
+ "data_default": "~/Documents/Moshan/08-阅读",
+ "open": "embed",
+ "nav": { "show": true, "group": "plugin", "order": 30 }
+}
