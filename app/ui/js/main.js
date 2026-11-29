@@ -151,6 +151,13 @@ function sidebarFooter() {
   );
 }
 
+/* 侧栏这一列只在「条目真的变了」的时候重建。
+   以前每次 renderNav 都 replaceChildren：换页一次、数据回来一次（notify 也接在这儿），
+   等于把整列拔掉重插 —— 树的滚动位置、悬停高亮一起丢，点起来像左边在抖。
+   现在换页只做两件事：改哪一颗亮着、把槽位里的树换掉。 */
+let navSig = "";        // 上一次画的条目签名；一样就只更新高亮
+let navSlot = null;     // 常驻的树槽位（不随每次重画换新元素）
+
 function renderNav() {
   const cur = parse().name;
   const nodes = [];
@@ -166,6 +173,7 @@ function renderNav() {
         h(
           "button.nav-item",
           {
+            "data-nav-id": it.id,
             "aria-current": cur === it.id ? "page" : null,
             onclick: () => go(it.id),
           },
@@ -186,7 +194,7 @@ function renderNav() {
       h("div.nav-label", null, "最近"),
       h(
         "button.nav-item",
-        { onclick: () => go("style", rec.id), "aria-current": cur === "style" ? "page" : null },
+        { "data-nav-id": "style", onclick: () => go("style", rec.id), "aria-current": cur === "style" ? "page" : null },
         icon(rec.art, { size: 15 }),
         h("span.ellipsis", null, rec.nm)
       )
@@ -197,18 +205,33 @@ function renderNav() {
 
   /* 有自己那一列的页（工作台、模块制作、装配的每一步），把树挂到导航下面：
      侧栏里有它的入口，接着就是它的内容，中间那块留给工作区。
-     槽位自己不画东西，页面那边画完交过来；侧栏每次重画都要重交一次 ——
-     replaceChildren 会把上回的节点一起摘掉。 */
+     槽位自己不画东西，页面那边画完交过来；槽位是常驻的，换页只换里面的树。 */
   const mount = mountFor(cur);
-  let slot = null;
-  if (mount) {
-    slot = h("div.nav-slot");
-    nodes.push(slot);
+  const sig = [
+    NAV.map((x) => x.id).join(","),
+    rec ? rec.id : "",
+    TAIL.map((x) => x.id).join(","),
+    S.drafts.length,
+    mount ? "1" : "0",
+  ].join("|");
+
+  if (sig !== navSig || !navSlot) {
+    navSig = sig;
+    navSlot = mount ? h("div.nav-slot") : null;
+    if (navSlot) nodes.push(navSlot);
+    navEl.classList.toggle("nav--fill", !!mount);
+    navEl.replaceChildren(...nodes);
+  } else {
+    navEl.classList.toggle("nav--fill", !!mount);
   }
 
-  navEl.classList.toggle("nav--fill", !!mount);
-  navEl.replaceChildren(...nodes);
-  if (slot) mount(slot);
+  // 高亮只动这一处：不重建节点，悬停态和滚动位置都还在
+  for (const b of navEl.querySelectorAll("button.nav-item[data-nav-id]")) {
+    if (b.dataset.navId === cur) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
+  }
+
+  if (mount) mount(navSlot);
 }
 
 /* 侧栏是「装配台 / 装配 / 资源」三组，面包屑得跟它说同一件事：
