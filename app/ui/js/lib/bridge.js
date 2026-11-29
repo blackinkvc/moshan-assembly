@@ -273,7 +273,17 @@ export async function glueLaunch(id) {
   return invoke("glue_launch", { id });
 }
 
-/** 装进中台：把包地址交给中台的 /api/pack/install-url，装包逻辑只有那一份。 */
+/** 装到本机：装配台自己那份，从 GitHub 拉，落到 Application Support/…/_插件/<id>。 */
+export async function pluginInstallSelf(id) {
+  if (!isTauri) return { ok: false, error: "浏览器预览里装不了，用桌面版" };
+  try {
+    return await invoke("plugin_install_self", { id });
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e) };
+  }
+}
+
+/** 装进中台：中台自己从 GitHub 拉一份，落到 ~/Documents/Moshan/_插件/<id>。 */
 export async function pluginInstall(id) {
   if (!isTauri) return { ok: false, error: "浏览器预览里装不了，用桌面版" };
   try {

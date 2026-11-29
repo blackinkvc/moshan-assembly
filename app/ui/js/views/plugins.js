@@ -14,7 +14,7 @@ import { h } from "../lib/dom.js";
 import { pagehd, btn, badge, toast, emptyState, modal, dot } from "../components.js";
 import { icon } from "../icons.js";
 import {
-  isTauri, pluginList, pluginRun, pluginStop, pluginInstall, pluginIndex, pluginNew, openUrl,
+  isTauri, pluginList, pluginRun, pluginStop, pluginInstall, pluginInstallSelf, pluginIndex, pluginNew, openUrl,
 } from "../lib/bridge.js";
 import { createBench } from "./bench.js";
 import { createRail } from "./rail.js";
@@ -97,15 +97,18 @@ export function viewPlugins() {
   const find = (id) => all().find((p) => p.id === id) || null;
 
   /* ── 两条车道 ───────────────────────────────────────────
-     同一个插件在本机有两份，各起各的进程，谁也不接管谁：
+     同一个插件在两边各装一份，各起各的进程，谁也不接管谁：
 
-       测试（dev）  仓库里的源码        端口 dev.port      数据 <插件>/.dev/data
-       中台（live） _插件/<id> 装好的   端口 port          数据 data_default
+       测试（dev）  Application Support/…/_插件/<id>  端口 dev.port  数据 那份里的 .dev/data
+       中台（live） ~/Documents/Moshan/_插件/<id>      端口 port      数据 data_default
 
-     这一页只管「测试」那一份的起停；「中台」那份在跑什么、装没装，只显示不碰 ——
+     两份都是从 GitHub 仓库 main 拉同一个包装出来的，装法和目录结构一模一样，
+     只是根不同。这一页能起停「测试」那份；「中台」那份只显示不碰 ——
      装配台是拿来调代码的，不能顺手把正在用的那份停掉。 */
 
   const devOf = (p) => (p && p.dev) || null;
+  /** 本机装没装（跟跑没跑分开）：Tauri 下 Rust 补 `dev_installed`。 */
+  const devInstalled = (p) => !!(p && (p.dev || p.dev_installed));
   /** live 那份：Tauri 下由 Rust 补 `{installed,port,running}`；浏览器预览只有索引里的 installed。 */
   const liveOf = (p) => (p && (p.live || { installed: !!p.installed, port: p.port, running: false })) || null;
 
@@ -115,8 +118,9 @@ export function viewPlugins() {
     const l = liveOf(p);
     const bits = [];
     if (d) bits.push(`测试 :${d.port}`);
+    else if (devInstalled(p)) bits.push("本机已装 · 没在跑");
     if (l && l.running) bits.push(`中台 :${l.port}`);
-    if (!bits.length) bits.push(l && l.installed ? "中台已装 · 没在跑" : "没在跑 · 也没装进中台");
+    if (!bits.length) bits.push(l && l.installed ? "中台已装 · 没在跑" : "本机未装 · 中台未装");
     return bits.join(" · ");
   }
 
@@ -141,7 +145,8 @@ export function viewPlugins() {
       "div.tbx-sec",
       null,
       h("div.tbx-sec-t", null, "两条车道"),
-      line("测试", (d && d.port) || p.dev_port || p.port, !!d, d ? "仓库源码 · 数据在 .dev" : "点「起测试实例」"),
+      line("测试", (d && d.port) || p.dev_port || p.port, !!d,
+        d ? "装在本机 · 数据在那份的 .dev" : devInstalled(p) ? "装着，没在跑" : "点「装到本机」"),
       line(
         "中台",
         l.port,
@@ -186,23 +191,34 @@ export function viewPlugins() {
       h(
         "div.row.gap-2",
         null,
-        !d
+        btn(d ? "重装本机" : "装到本机", {
+          kind: d ? "ghost" : "primary",
+          size: "sm",
+          iconName: "save",
+          disabled: !isTauri,
+          tip: isTauri
+            ? "从 GitHub 仓库 main 拉这个插件，装进装配台自己的 _插件/<id>（和中台那份是两个目录）"
+            : "桌面版才能装",
+          onclick: (e) => act(e.currentTarget, p.id, "install-self"),
+        }),
+        devInstalled(p) && !d
           ? btn("起测试实例", {
-              kind: "primary",
               size: "sm",
+              kind: "primary",
               iconName: "rocket",
               disabled: !isTauri,
               tip: isTauri
-                ? "跑仓库里的源码、用 dev 端口、数据写进插件自己的 .dev/data —— 不碰中台那份"
+                ? "跑刚装在 Application Support 里的那一份、用 dev 端口、数据写在那份的 .dev/data —— 不碰中台那份"
                 : "桌面版才能起",
               onclick: (e) => act(e.currentTarget, p.id, "run"),
             })
           : null,
         btn("装进中台", {
           size: "sm",
-          kind: d ? "primary" : "ghost",
+          kind: "ghost",
           iconName: "plug",
           disabled: !isTauri,
+          tip: isTauri ? "中台自己从 GitHub 拉一份，装进 ~/Documents/Moshan/_插件/<id>" : "桌面版才能装",
           onclick: (e) => act(e.currentTarget, p.id, "install"),
         }),
         d ? btn("在新窗口打开", { size: "sm", kind: "ghost", iconName: "export", onclick: () => openUrl(liveUrl(p)) }) : null
@@ -288,13 +304,15 @@ export function viewPlugins() {
           row("中台端口", p.port),
           row("体积", Math.max(1, Math.round((p.size || 0) / 1024)) + " KB"),
           row("数据", p.data_default || "插件自己的目录"),
+          run ? row("本机装在哪", run.path) : null,
           run ? row("测试地址", run.url, () => openUrl(run.url)) : null,
-          row("程序目录", p.path || "plugins/")
+          row("源码目录", p.path || "plugins/")
         )
       ),
       h(
         "div.row.gap-2",
         { style: { flexWrap: "wrap" } },
+        btn("装到本机", { size: "sm", kind: "ghost", iconName: "save", disabled: !isTauri, onclick: (e) => act(e.currentTarget, p.id, "install-self") }),
         run
           ? btn("打开", { size: "sm", kind: "ghost", iconName: "export", onclick: () => openUrl(run.url) })
           : btn("起测试实例", { size: "sm", kind: "ghost", iconName: "rocket", disabled: !isTauri, onclick: (e) => act(e.currentTarget, p.id, "run") }),
@@ -354,7 +372,8 @@ export function viewPlugins() {
     const old = el ? el.textContent : "";
     if (el) {
       el.disabled = true;
-      el.textContent = kind === "run" ? "起着…" : kind === "stop" ? "停着…" : "装着…";
+      el.textContent =
+        kind === "run" ? "起着…" : kind === "stop" ? "停着…" : kind === "install-self" ? "装着…" : "装着…";
     }
     try {
       if (kind === "run") {
@@ -363,10 +382,16 @@ export function viewPlugins() {
       } else if (kind === "stop") {
         await pluginStop(id);
         toast("测试实例已停（中台那份没动）", 2000);
+      } else if (kind === "install-self") {
+        // 装的是装配台自己那份：从 GitHub 拉，落到 Application Support/…/_插件/<id>
+        const r = await pluginInstallSelf(id);
+        if (!r || r.ok === false) throw new Error((r && r.error) || "装不上");
+        toast(`已装到本机 v${r.version || "?"} · 数据写在它自己的 .dev 里`, 3200);
       } else {
+        // 装进中台：中台自己从 GitHub 拉一份，落到 ~/Documents/Moshan/_插件/<id>
         const r = await pluginInstall(id);
         if (!r || r.ok === false) throw new Error((r && r.error) || "装不上");
-        const nm = (r.plugin && (r.plugin.name || r.plugin.id)) || id;
+        const nm = (r.plugin && (r.plugin.name || r.plugin.id)) || (r.id || id);
         toast(`中台已装 ${nm}${p && p.live && p.live.running ? " · 记得重启那一份" : ""}`, 3000);
       }
       await load(true);

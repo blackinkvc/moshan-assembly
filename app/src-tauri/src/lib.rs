@@ -315,7 +315,7 @@ fn pluginctl(repo: &PathBuf, args: &[&str]) -> (bool, String, String) {
 }
 
 /// 中台的数据根：装好的插件、进程记录都在这里。
-/// 装配台只读它 —— 写是中台的事（装包走 /api/pack/install）。
+/// 装配台只读它 —— 写是中台的事（装进中台走 /api/pack/install-github）。
 fn moshan_home() -> PathBuf {
     if let Ok(v) = std::env::var("MOSHAN_HOME") {
         if !v.is_empty() {
@@ -324,6 +324,21 @@ fn moshan_home() -> PathBuf {
     }
     let home = std::env::var("HOME").unwrap_or_default();
     PathBuf::from(home).join("Documents").join("Moshan")
+}
+
+/// 装配台自己的数据根。目录结构跟中台一模一样（`_插件/<id>`、`_工作台/.run`），
+/// 只是根不同 —— 所以同一份包在两边都能直接跑，插件代码不用知道自己在谁那儿。
+fn assembly_home() -> PathBuf {
+    if let Ok(v) = std::env::var("MOSHAN_ASSEMBLY_HOME") {
+        if !v.is_empty() {
+            return PathBuf::from(v);
+        }
+    }
+    let home = std::env::var("HOME").unwrap_or_default();
+    PathBuf::from(home)
+        .join("Library")
+        .join("Application Support")
+        .join("cn.moshan.assembly")
 }
 
 #[tauri::command]
@@ -336,16 +351,23 @@ fn plugin_list() -> Result<serde_json::Value, String> {
     let mut v: serde_json::Value =
         serde_json::from_str(&raw).map_err(|e| format!("索引不是合法 JSON：{e}"))?;
 
-    let dev = repo.join("plugins/.dev");
+    // dev 车道的进程记录在装配台自己的数据根下（跟中台那份彻底分开）。
+    let dev = assembly_home().join("_工作台").join(".run");
     let home = moshan_home();
     let Some(obj) = v.as_object_mut() else { return Ok(v) };
     obj.insert("repo".into(), json!(repo.to_string_lossy()));
     obj.insert("home".into(), json!(home.to_string_lossy()));
+    obj.insert("assembly".into(), json!(assembly_home().to_string_lossy()));
     if let Some(list) = obj.get_mut("plugins").and_then(|x| x.as_array_mut()) {
         for it in list.iter_mut() {
             let id = it.get("id").and_then(|x| x.as_str()).unwrap_or("").to_string();
 
-            // ---- dev 车道（装配台测试用的那一份，跑仓库里的源码）
+            // ---- dev 车道：装配台自己装的那一份（Application Support/…/_插件/<id>）
+            // 装没装和跑没跑是两件事：装好但没起，界面要能点「起测试实例」。
+            let ddir = assembly_home().join("_插件").join(&id);
+            it["dev_installed"] = json!(ddir.join("plugin.json").is_file());
+            it["dev_path"] = json!(ddir.to_string_lossy());
+
             let f = dev.join(format!("{id}.json"));
             if let Ok(s) = fs::read_to_string(&f) {
                 if let Ok(info) = serde_json::from_str::<serde_json::Value>(&s) {
@@ -419,75 +441,40 @@ fn glue_launch(id: String) -> Result<serde_json::Value, String> {
     serde_json::from_str(&raw).map_err(|_| format!("看不懂胶水的回话：{raw}"))
 }
 
-/// 把仓库里的包临时端到 127.0.0.1，只服务一次就关。
-///
-/// 中台的装包接口只收 http(s)，而包本来就在本机 —— 线上托管下线之后，
-/// 与其去网上拉一份可能过期的，不如自己端一下。装完即关，不留端口。
-fn serve_pack_once(file: &PathBuf) -> Result<String, String> {
-    use std::io::{Read, Write};
-    use std::net::{Shutdown, TcpListener};
-
-    let bytes = fs::read(file).map_err(|e| format!("读不到包 {}：{e}", file.display()))?;
-    let name = file
-        .file_name()
-        .and_then(|s| s.to_str())
-        .unwrap_or("pack.moshanplug")
-        .to_string();
-    let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| format!("开不了本地端口：{e}"))?;
-    let port = listener.local_addr().map_err(|e| e.to_string())?.port();
-
-    std::thread::spawn(move || {
-        if let Ok((mut s, _)) = listener.accept() {
-            let mut head = [0u8; 2048];
-            let _ = s.read(&mut head);
-            let resp = format!(
-                "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n\
-                 Content-Length: {}\r\nConnection: close\r\n\r\n",
-                bytes.len()
-            );
-            let _ = s.write_all(resp.as_bytes());
-            let _ = s.write_all(&bytes);
-            let _ = s.flush();
-            // 让对面先读完再关：立刻 shutdown 会把大包的尾部截断（RST）。
-            std::thread::sleep(std::time::Duration::from_millis(300));
-            let _ = s.shutdown(Shutdown::Both);
-        }
-    });
-    Ok(format!("http://127.0.0.1:{port}/{name}"))
+/// 从 pluginctl 的输出里取最后一行 JSON（它先打人看的，再打机器读的）。
+fn last_json(out: &str) -> serde_json::Value {
+    out.lines()
+        .rev()
+        .find(|l| l.trim_start().starts_with('{'))
+        .and_then(|l| serde_json::from_str(l).ok())
+        .unwrap_or(json!({ "ok": false, "error": out }))
 }
 
-/// 装进中台：把仓库里那一条的包地址交给中台的 /api/pack/install-url。
-/// 不自己解包 —— 装包只有一份实现（pluginpack），抄一份就等着两边不一致。
-/// 包地址现在是仓库内相对路径（线上站点已下线），由 serve_pack_once 临时端出去。
+/// 装到本机：装配台自己那份。从 GitHub 拉，落到
+/// Application Support/cn.moshan.assembly/_插件/<id>。
+/// 装完点「起测试实例」跑的就是刚装的这一份 —— 装的和跑的是同一个东西。
+#[tauri::command]
+fn plugin_install_self(id: String) -> Result<serde_json::Value, String> {
+    let repo = repo_root();
+    let (ok, out, err) = pluginctl(&repo, &["install", &id, "--lane", "dev"]);
+    if !ok {
+        return Err(if err.is_empty() { out } else { err });
+    }
+    Ok(last_json(&out))
+}
+
+/// 装进中台：中台自己从 GitHub 拉一份，落到 ~/Documents/Moshan/_插件/<id>。
+/// 装配台不再端包、不再解包 —— 两边装的是同一个来源的同一份包，各落各的根。
 #[tauri::command]
 fn plugin_install(id: String) -> Result<serde_json::Value, String> {
-    let repo = repo_root();
-    let raw = fs::read_to_string(repo.join("plugins/catalog.json"))
-        .map_err(|e| format!("读不到索引：{e}"))?;
-    let v: serde_json::Value = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
-    let empty = Vec::new();
-    let list = v.get("plugins").and_then(|x| x.as_array()).unwrap_or(&empty);
-    let p = list
-        .iter()
-        .find(|p| p.get("id").and_then(|x| x.as_str()) == Some(id.as_str()))
-        .ok_or_else(|| format!("仓库里没有 {id}"))?;
-    let pack = p.get("pack").and_then(|x| x.as_str()).unwrap_or("");
-    if pack.is_empty() {
-        return Err(format!("{id} 没有包地址，先跑 pluginctl pack"));
-    }
-    let url = if pack.starts_with("http://") || pack.starts_with("https://") {
-        pack.to_string()
-    } else {
-        serve_pack_once(&repo.join(pack))?
-    };
     let tok = moshan_token()
         .ok_or("找不到墨山的 token（Application Support/Moshan/config.json）")?;
-    let body = json!({ "url": url }).to_string();
+    let body = json!({ "id": id, "lane": "live" }).to_string();
     let hdr = format!("x-token: {tok}");
-    let api = format!("{}/api/pack/install-url", moshan_base());
+    let api = format!("{}/api/pack/install-github", moshan_base());
     let out = Command::new("curl")
         .args([
-            "-s", "-m", "30", "-X", "POST",
+            "-s", "-m", "180", "-X", "POST",
             "-H", &hdr,
             "-H", "content-type: application/json",
             "-d", &body,
@@ -879,6 +866,7 @@ pub fn run() {
             plugin_stop,
             glue_launch,
             plugin_install,
+            plugin_install_self,
             plugin_index,
             plugin_new,
             repo_state,
