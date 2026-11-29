@@ -1,4 +1,4 @@
-// views/plugins.js —— 插件页：仓库里有什么、在这里跑一遍、装进中台。
+// views/plugins.js —— 插件页：仓库里有什么、装到本机跑一遍、装进中台。
 //
 // 这一页的每个动作都只调 `tools/pluginctl.py`（经 Rust 壳转一手），不自己拼命令。
 // 命令行、这个页面、中台装完之后跑的，是同一个 run.py —— 三处只有一份实现，
@@ -526,7 +526,7 @@ export function viewPlugins() {
     null,
     pagehd({
       title: "插件",
-      lead: "插件的源住在 plugins/ 下。这里跑的是源码，装进中台的是同一份清单打出来的包。左边按分类找，中间就是它自己。",
+      lead: "插件的源码住在 plugins/ 下，两边都从 GitHub 仓库拉同一个包装上：装到本机是装配台那份，装进中台是中台那份，两个目录、两个进程。左边按分类找，中间就是它自己。",
       aside: h("div.row.gap-2", null, idxBtn, addBtn),
     }),
     bodyEl,

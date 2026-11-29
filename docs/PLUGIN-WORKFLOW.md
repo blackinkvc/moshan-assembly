@@ -170,48 +170,77 @@ run.py 做的四件事：
 
 ---
 
-### 4.2 两条车道：同一个插件，两份进程
+### 4.2 两条车道：两边各装一份，都从 GitHub 拉
 
 装配台是调代码的地方，中台是这台电脑上真正在用的那份。同一个插件在两边都开着时，
 **必须是两个进程**，谁也不能接管谁 —— 不然「在装配台重启一下」就等于把正在用的那份
 停了，或者调试写进去的脏数据跑进了真数据。
 
+两边装的东西是同一个：仓库 main 分支上的同一个包。装的动作也只有一份实现
+（`tools/pluginctl.py install`），只是 `--lane` 不同、落点不同。
+
 | | 装配台 · `dev` | 中台 · `live` |
 |---|---|---|
-| 代码 | 仓库 `plugins/<分类>/<id>`（源码） | `~/Documents/Moshan/_插件/<id>`（装好的） |
+| 装到哪 | `~/Library/Application Support/cn.moshan.assembly/_插件/<id>` | `~/Documents/Moshan/_插件/<id>` |
+| 从哪装 | 仓库 main 的 `_packs/<id>-<ver>.moshanplug` | 同一个包 |
 | 端口 | `plugin.json` 的 `dev.port`，没有/被占就 8890–8999 挑一个空的 | `plugin.json` 的 `port`，固定不变 |
-| 数据 | `<插件目录>/.dev/data` | `data_default` |
-| 进程记录 | `plugins/.dev/<id>.json` | `_工作台/.run/<id>.json` |
+| 数据 | `<装好的目录>/.dev/data` | `data_default` |
+| 进程记录 | `<装配台根>/_工作台/.run/<id>.json` | `~/Documents/Moshan/_工作台/.run/<id>.json` |
 | 环境 | `MOSHAN_MODE=dev` | `MOSHAN_MODE=installed` |
+
+仓库 `plugins/<分类>/<id>` 退成**源码与打包的出处**，不再是被跑的那份：
+
+```
+plugins/workbench/refine/  ──pack──▶  plugins/_packs/refine-0.3.0.moshanplug  ──push──▶ GitHub main
+      （改源码）                                    │
+                                    ┌──────────────┴──────────────┐
+                            install --lane dev            install --lane live
+                                    ▼                              ▼
+                 Application Support/…/_插件/refine      ~/Documents/Moshan/_插件/refine
+```
 
 `tools/pluginctl.py` 是这套规则的唯一实现，两边都调它：
 
 ```bash
-python3 tools/pluginctl.py start equity            # 起测试实例（dev 车道，默认）
-python3 tools/pluginctl.py start equity --lane live # 起中台那份（一般用不着，中台自己管）
-python3 tools/pluginctl.py stop equity             # 只停 dev 那份，中台那份不动
+python3 tools/pluginctl.py install equity --lane dev     # 装装配台那份（默认从 GitHub）
+python3 tools/pluginctl.py install equity --lane live    # 装中台那份（中台接口就调这条）
+python3 tools/pluginctl.py install equity --lane dev --from dir   # 从本机源码装，改完立刻试
+python3 tools/pluginctl.py start equity                  # 起测试实例（dev 车道，默认）
+python3 tools/pluginctl.py stop equity                   # 只停 dev 那份，中台那份不动
 ```
+
+拉包走 `codeload.github.com` 的 tar.gz，不走 `raw.githubusercontent.com` ——
+本机实测 raw 是 000（不通），codeload 200。下载的整包缓存在
+`~/Library/Caches/cn.moshan.store/main.tar.gz`，5 分钟内不重复拉，`--refresh` 强制重拉；
+拉不到时退到旧缓存并说清楚用了哪份。
 
 硬规则，改代码时别破坏：
 
-1. **dev 绝不落在 live 端口上**：`lane_port()` 会把所有插件的 `port` / `dev.port` 都跳开；
-   两条车道的进程记录分开写，`stop` 只读自己那份。
-2. **dev 的数据目录写死**（`<插件>/.dev/data`），不靠 `run.py` 的回退 —— 回退改一次，
-   两边就各写一半。
-3. 装配台那一页只控 dev 的起停；中台那份只显示「装着 / 在跑」，不给开关。
+1. **两边的根分开**：`lane_paths()` 一条命令算齐 `plugins/dir/run/pid/log`，
+   谁也别手拼路径 —— 手拼就会拼出第三套。
+2. **dev 绝不落在 live 端口上**：`lane_port()` 会把仓库清单、两边装好的清单里的
+   `port` / `dev.port` 全跳开；两条车道的进程记录分开写，`stop` 只读自己那份。
+3. **dev 的数据目录写死**（`<装好的目录>/.dev/data`），不靠 `run.py` 的回退 ——
+   回退改一次，两边就各写一半。
+4. 装配台那一页只控 dev 的起停与安装；中台那份只显示「装着 / 在跑」，不给开关。
 
 ---
 
-## 5. 安装：中台的三条路（前两条是这次定的）
+## 5. 安装：两边各一条路，都从仓库拉
 
-**① 从仓库装。** 中台「插件 → 仓库」页读 `_工作台/store.json`（装配台跑
-`tools/pluginctl.py index` 时抄过来的那份），按分类列出仓库里所有插件，显示
-「没装 / 已装 vX / 有新版」，点「安装」POST `/api/pack/install-path`，指向仓库里的
-`.moshanplug`（或源码目录）。装完自动登记 `_工作台/plugins.json`，侧栏立刻有入口。
+**中台。** 「插件 → 仓库」页读 `_工作台/store.json`（装配台跑 `tools/pluginctl.py index`
+时抄过来的那份），按分类列出仓库里所有插件，显示「没装 / 已装 vX / 有新版」，
+点「安装」POST `/api/pack/install-github` → 底座调 `pluginctl install <id> --lane live`
+→ 解到 `~/Documents/Moshan/_插件/<id>` → 自动登记 `plugins.json`，侧栏立刻有入口。
 
-为什么不在页面里直接读 GitHub：中台跑在 127.0.0.1 上，跨源取 `raw.githubusercontent.com`
-会被 CORS 挡；而仓库本来就在这台机器上，断网也该能装。GitHub 那份是给**别的电脑**的
-镜像 —— 面板上把地址列出来，方便对人说「从这里装」。
+**装配台。** 插件页点「装到本机」→ 调 `pluginctl install <id> --lane dev` →
+解到 `Application Support/cn.moshan.assembly/_插件/<id>`；「装进中台」调中台的
+`/api/pack/install-github`，中台自己去装。装配台不再端包、不再解包。
+
+**别的电脑。** 远端 `plugins/` 在 GitHub 上，clone 下来就能看到源码与包；
+`_工作台/store.json` 里的 `repo` 指向本机仓库路径，换机器后重新跑一次
+`pluginctl index` 即可。
+
 
 > 这条以前是坏的：面板里根本没有「仓库」页签（`pluginui.txt` 只有装插件/已装/更新），
 > Python 对照卷里那个版本指向 `blackinkvc.github.io/moshan-assembly/plugins/store.js`，
