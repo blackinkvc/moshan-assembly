@@ -351,3 +351,18 @@ python3 tools/pluginctl.py index                 # 重生成 catalog.json / stor
   `python3 tools/pluginctl.py inventory` 会把每一个的位置和卡点列出来，写进
   `plugins/INVENTORY.md`，按那张表一个个搬。
 - 已经能整包搬的（`_插件/<id>/` 下自带代码的），`inventory` 会标「可直接收养」。
+
+### 8.1 迁移口径（2026-11-29 定）
+
+| 插件 | 现状 | 处理 |
+|---|---|---|
+| `equity` / `refine` | 在仓库，中台从 GitHub 装 | 照旧 |
+| `desktop-overlay` / `hindsight` / `orca` | 只在 `_插件`，没进 `plugins/` | **暂不搬**，等 Swift 重写完再入库 |
+| `llmcost` | 只在 `_插件`，`inventory` 标「可直接收养」 | 目前也别直接搬，见下 |
+
+`llmcost` 是个反例，值得记一笔：它的 `run.command` 认的是 `LLMCOST_PORT` 和
+`CUNTU_NO_OPEN`，而不是 `MOSHAN_PORT` / `MOSHAN_DATA_DIR`；里面还有一段「端口上有东西
+在听就直接 exit 0，当打开用」。直接搬进插件仓库，dev 车道起测试实例时会拿到 8776、
+发现中台那份正在跑、然后安静地退出 —— `start` 的 ping 探测反而会命中中台那份，
+**看起来起来了，其实跑的是别人**。搬之前必须把壳换成读 `MOSHAN_PORT` 的那版，
+或者干脆按 `_template-swift` 重写。
