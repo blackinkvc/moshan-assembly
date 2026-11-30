@@ -30,6 +30,8 @@ docs/*
 !docs/PLUGIN-WORKFLOW.md
 # 例外：造插件的提示词（复制给 agent 就能开工），跟规则一样必须进库
 !docs/PLUGIN-PROMPT.md
+# 例外：把已写好的插件改造成合规形态的提示词，同上
+!docs/PLUGIN-CONFORM-PROMPT.md
 
 # Tauri 编译产物与生成物（几百 MB，可随时重建）
 app/src-tauri/target/
