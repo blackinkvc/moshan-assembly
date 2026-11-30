@@ -463,6 +463,14 @@ def validate_cards(items, name="<cards>"):
             e.add(w + ".status", "必须是 %s 之一" % (STATUSES,))
         if len(str(c.get("title", ""))) > 32:
             e.add(w + ".title", "超过 32 字")
+        # card.schema.json 1.1：value 只认字符串。给数字/浮点的话，界面会显示
+        # 5.4000000000000004 —— 这类毛刺在炼化快照里出现过，所以在入口就拦掉。
+        for k in ("value",):
+            if k in c and not isinstance(c[k], str):
+                e.add(w + "." + k, "必须是字符串（%r 过一遍 JSON 会变形）" % (c[k],))
+        for k, n in (("subtitle", 48), ("unit", 8), ("message", 120)):
+            if len(str(c.get(k, ""))) > n:
+                e.add(w + "." + k, "超过 %d 字" % n)
         for a in c.get("actions") or []:
             if not a.get("path"):
                 e.add(w + ".actions", "action 缺少 path")

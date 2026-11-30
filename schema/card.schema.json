@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://moshan.dev/schema/card-1.json",
-  "title": "Moshan Card 1.0",
-  "description": "中台左栏/首屏卡片。插件只负责产出这个形状，中台只负责渲染；新增插件不需要改页面。",
+  "title": "Moshan Card 1.1",
+  "description": "中台左栏/首屏卡片。插件只负责产出这个形状，中台只负责渲染；新增插件不需要改页面。1.1 唯一的破坏性变化：value / delta.value 只认字符串（浮点过 JSON 会变成 5.4000000000000004，见协议 13.5）。",
   "type": "object",
   "additionalProperties": false,
   "required": ["id", "plugin", "title", "status"],
@@ -11,13 +11,13 @@
     "plugin": { "type": "string", "description": "产生该卡片的插件 id" },
     "title": { "type": "string", "maxLength": 32 },
     "subtitle": { "type": "string", "maxLength": 48 },
-    "value": { "type": ["string", "number"], "description": "主数字，例如 12 / 3.2 / 92%" },
+    "value": { "type": "string", "description": "主数字，一律字符串：\"12\" / \"3.2\" / \"92%\"。给数字类型会变成 5.4000000000000004" },
     "unit": { "type": "string", "maxLength": 8 },
     "delta": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "value": { "type": ["string", "number"] },
+        "value": { "type": "string", "description": "变化量，同样用字符串（\"+2\" / \"-0.4\"）" },
         "direction": { "enum": ["up", "down", "flat"] },
         "note": { "type": "string" }
       }

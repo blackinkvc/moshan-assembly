@@ -1,4 +1,4 @@
-# 墨山插件协议 · 设计方案 v2.1
+# 墨山插件协议 · 设计方案 v2.2
 
 > **2026-11-28 起分工明确**：**能跑的插件**（有 `plugin.json`、有端口、中台点开就有画面的
 > 那种）从今往后由 [`docs/PLUGIN-WORKFLOW.md`](docs/PLUGIN-WORKFLOW.md) 规定 —— 一个目录
@@ -11,6 +11,10 @@
 > v2.1 增加的不是功能，是**入口**：不只让人「装」别人的包，还能自己「搭」一个——在画布上填格子（填能力，不填软件名），解析器推荐软件、挑模块、推导连线，最后吐出上一条那种可直接安装的包。
 >
 > 本文档对应可执行产物：`schema/*.schema.json`、`catalog/`、`examples/*.json`、`registry/`、`tools/*.py`、`canvas.html`、`market.html`（校验 **11/11 通过**）。
+>
+> v2.2 增加的是**第四种来源**：前三种（`single`/`stack`/`adapter`）都从 GitHub 拿别人的代码，
+> v2.2 的**炼化**（第 13 节）从**本机已装的软件**拿数据 —— 不嵌它的窗口、不搬它的画面，
+> 只导数据，界面由墨山自己画。
 
 ---
 
@@ -404,9 +408,133 @@ python3 tools/blueprint.py examples/blueprint-knowledge.json --out ... --topolog
 
 ---
 
-## 13. 下一步
+## 13. 追加：炼化（refined）—— 把本机已装软件变成插件（v2.2）
+
+**一句话**：炼化 = 把别人电脑上的软件，拆成墨山里的一个**原生插件**。不是把它的窗口搬进来，而是把它的**数据**导进来、用墨山自己的界面重画一遍。炼化完，原程序仍可从中台启动，但它的界面不再属于中台。
+
+四种来源就此集齐：`single`（自己一个进程）、`stack`（几个开源软件 + 胶水）、`adapter`（接别处已在跑的服务）、`refined`（本机已装软件导数据）。前三种的输入是仓库，第四种的输入是**这台机器**。
+
+### 13.1 铁律（违反即作废）
+
+| 禁止 | 原因 |
+| --- | --- |
+| 录屏 / `screencapture` / ScreenCaptureKit 抓别人窗口 | 要屏幕录制权限，反复弹窗；这条已经拍死 |
+| CDP `Page.captureScreenshot` 把画面搬进来 | 本质还是搬窗口，只是绕开了权限 |
+| 内嵌 WKWebView 装它的网页 | 已否决，不引入浏览器引擎 |
+| 炼化后还留一个「看它窗口」的页面 | 中台的 `frame()` 已是空壳（固定回 404），壳页面入口已删 |
+
+**唯一允许的画面来源：墨山根据数据自己画出来的东西。**
+
+### 13.2 三档：先探测再决定，探不到就诚实降级
+
+| 档 | 判据 | 炼化结果 |
+| --- | --- | --- |
+| **A · 有本地库** | `~/Library/Application Support/<bundle 或名字>/` 里有 `.sqlite` / `.db` / `.json` | 完整炼化：卡片 + 分段统计 + 列表（首选） |
+| **B · 有云端/接口** | 数据在远端（登录后拿 token 拉），或本地只有配置 | 只做「连接器」：卡片显示连接状态，不搬数据 |
+| **C · 啥也没有** | 纯工具（截图、输入法这类），数据靠用户当场产生 | 不炼化，保留原条目，页面写清「这是别人的软件，去装配台看能不能炼」 |
+
+判定顺序（命中即停）：取 `.app/Contents/Info.plist` 的 `CFBundleIdentifier` → 候选目录（bundle、bundle 末段、显示名、显示名首字母大写、插件目录下的 `app/data`）→ 每个候选目录往下 2 层找 `.sqlite/.db/.json`，跳过 `-wal`/`-shm` → 有库是 A、只有 json/配置是 B、什么都没有是 C。
+
+> 待补：现有实现在探测层只回了「找到了哪些库」，**没有分档字段**。C 档应用仍会出现在候选清单里、按钮可点、点了才抛「找不到数据目录」—— 与本节要求不符。
+
+### 13.3 产物形态
+
+```
+~/MoshanRT/_插件/<源 id>-refined/
+├── plugin.json        中台清单（见 13.6）
+├── run.command        三行启动器，exec 共用面板
+└── data/
+    ├── export.py      怎么把它的库翻译成 snapshot（每个应用一份）
+    └── snapshot.json  导出结果；界面只读这个
+```
+
+- 目录 id 固定 `<源 id>-refined`，显示名 `<源显示名>（炼化）`。**后缀是 App 的识别依据**（`RefinedPanel` 只对 `-refined` 结尾的条目开原生窗口），不能改。
+- 源插件名本身就带「（炼化）」的（`orca` 的老清单就是这么写的），**先剥后缀再拼**，否则会变成「（炼化）（炼化）」。
+- `run.command` 只用 `exec`，不要 `&`、不要 `nohup` —— 中台靠进程退出判断死活。
+
+### 13.4 运行契约（六条，全部只读本地文件，不联网）
+
+| 路由 | 返回 |
+| --- | --- |
+| `GET /api/ping` | `{"ok":true,"id":"<id>","kind":"pane"}` |
+| `GET /api/snapshot` | 整份快照（13.5），Native 面板读这条 |
+| `GET /api/cards` | `{"cards":[...]}`，形状严格按 `schema/card.schema.json` |
+| `GET /api/items?limit=N` | `{"items":[...],"total":N}` |
+| `POST /api/refresh` | 重跑 `data/export.py`，回 `{"ok":bool,"message":...}` |
+| `GET /` | 一页说明 + 内容（手机/浏览器用），不给 App 用 |
+
+六条由共用面板 `_内核/bin/moshan-pane`（源码 `panesrc/main.swift`）统一实现，炼化插件不各自编译。
+
+### 13.5 `snapshot.json` 与六条硬约束
+
+```json
+{
+  "app": "hindsight",
+  "title": "Hindsight（炼化）",
+  "note": "时间追踪 · 数据由墨山自己读",
+  "source": { "kind": "local-app", "path": "~/Library/.../hindsight.sqlite", "exported_at": "2026-11-30 13:47" },
+  "cards":    [{ "id": "today", "title": "今日使用", "subtitle": "比昨天 少 7 小时 46 分",
+                 "value": "5.4", "unit": "小时", "status": "ok" }],
+  "sections": [{ "title": "今天 · 各应用", "rows": [{ "k": "WorkBuddy", "v": "2 小时 42 分" }] }],
+  "items":    [{ "id": "0", "title": "WorkBuddy", "subtitle": "分类 other", "meta": "12 分 · 13:47" }]
+}
+```
+
+1. **最多 4 张卡**；`title` ≤32 字、`subtitle` ≤48、`unit` ≤8，超了会被截断。
+2. **数值一律字符串**（`"5.4"` 而不是 `5.4`）—— 浮点过一遍 JSON 会变成 `5.4000000000000004`。`card.schema.json` 自 1.1 起只认 `string`。
+3. `status` 只认 `ok | warn | error | unknown | stale`，面板不得透传非法值。
+4. `sections` 是炼化最值钱的部分（排行、趋势、占比），墨山按两列并排画，**每段最多显示 12 行**。
+5. `items` 给最近 40~200 条明细，`meta` 放时长/时间这类右侧小字。
+6. `source.exported_at` 由 `export.py` 每次写入；界面只信这份快照，不回调原应用。
+
+> 待补：面板 `cardsBody()` 目前不封顶（有几张出几张），`status` 也是直接取、不校验枚举。协议按本节执行，实现跟上即可。
+
+### 13.6 清单与登记：两个文件，两种形状
+
+`plugin.json` 走 `moshan.plugin/1`，比普通插件多一个 `refined` 块：
+
+```json
+"category": "refined", "group": "other", "kind": "service", "entry": "run.command",
+"refined": { "from": "hindsight", "app": "/path/to/app", "bundle": "com.x.y",
+             "at": "2026-11-30T13:47:00+08:00", "adapter": "hindsight" }
+```
+
+中台真正读的是 `_工作台/plugins.json`，**两边形状不同，别照抄**：
+
+| | `<id>-refined/plugin.json` | `_工作台/plugins.json` 条目 |
+| --- | --- | --- |
+| 清单标识 | `schema: "moshan.plugin/1"` | 无 |
+| 分类 | `category: "refined"` + `group: "other"` | 只有 `group`，**没有 category、没有 kind** |
+| 启动 | `entry: "run.command"` | `cmd: "_插件/<id>-refined/run.command"` |
+
+**`cmd` 是单串，不是数组。** 实测 `_工作台/plugins.json` 现有 10 个条目，10/10 都是 `"_插件/reader/run.command"` 这种形态；按 `["_插件/<id>", "run.command"]` 写会拼出错误路径，中台报「没配启动脚本」。**整条都不写 `cmd` 同样起不来** —— 炼化登记时必须补上。
+
+### 13.7 两个「炼化」，词重了，语义不重
+
+| | 本节：炼化（本机软件） | 市场侧：`ORIGIN.refined`（拆仓库） |
+| --- | --- | --- |
+| 对象 | 本机**已装**的桌面软件 | GitHub 上**别人的仓库** |
+| 动作 | 导它的数据，墨山重画界面 | 拆它的模块，换成墨山的连线 |
+| 产物 | `_插件/<id>-refined`，原生面板 | 仓库页的「模块制作」 |
+| 字段 | `category: "refined"` | `kind: "refined"`（插件条目的资产来源） |
+
+两者都会在中台左栏显示成「炼化」，写代码时按**字段**区分，不要按这个词区分。
+
+### 13.8 验收（一份炼化产物应当成立）
+
+- `curl :<port>/api/ping` → `{"ok":true,"kind":"pane"}`
+- `curl :<port>/api/snapshot` → `cards`/`sections`/`items` 都是真数据，不是空占位
+- `curl :<port>/api/cards` → 每张卡有 `id/plugin/title/status`，`value` 是字符串
+- 中台 `GET /api/apps` 里出现 `<id>-refined`，`up=true`
+- App 里点开 → 原生窗口，数字与源应用里看到的一致
+- 源应用**还在跑**时点「重新导入」不报错：`export.py` 用「在线复制」读 sqlite（`.sqlite` + `-wal` + `-shm` 复制到临时目录再读），绝不锁对方
+- 插件目录里 0 处出现 `screencapture` / `ScreenCaptureKit` / CDP
+
+---
+
+## 14. 下一步
 
 已完成：M0 协议、M1 画布与解析、M2 拆解/下载分离、M3 仓库与市场。
-待做：**M4 真装**（拿 `llmcost` 当样板，一条命令装完能打开）、M5 `init` 收编脚手架、M6 卡片区接入中台。
+待做：**M4 真装**（拿 `llmcost` 当样板，一条命令装完能打开）、M5 `init` 收编脚手架、M6 卡片区接入中台、**M7 炼化接线**（第 13 节的三个「待补」：分档字段、卡片封顶与 status 枚举、登记时写 `cmd`）。
 
 建议先 M4：`llmcost` 的清单已写好，装通即等于全链路验收。

@@ -43,6 +43,9 @@ DEV = PLUGINS / ".dev"
 UI_DATA = ROOT / "app" / "ui" / "data"
 
 # 分类是固定的。加一类要改这里，因为仓库页按这个顺序排；随手建目录不会出现在任何地方。
+# refined 是第四种来源（协议 §13）：从本机已装软件导数据，不是从 GitHub 拿代码。
+# 真正跑着的炼化插件在 ~/MoshanRT/_插件/<id>-refined/，不进这个仓库；
+# 放进 plugins/refined/ 的是要留档、要打包分发的那些（样例、适配器、共用面板）。
 CATS = [
     ("workbench", "工作台"),
     ("collect", "收集"),
@@ -52,6 +55,7 @@ CATS = [
     ("dev", "开发"),
     ("life", "生活"),
     ("sys", "系统"),
+    ("refined", "炼化"),
 ]
 CAT_IDS = [c for c, _ in CATS]
 CAT_NAME = dict(CATS)
@@ -305,6 +309,82 @@ def cmd_list(args) -> int:
     return 0
 
 
+REFINED_STATUS = ("ok", "warn", "error", "unknown", "stale")
+REFINED_PORT = (8810, 8899)
+
+
+def check_refined(m: dict, d: Path) -> list[str]:
+    """炼化插件（<源 id>-refined）的专属体检。规则见 MOSHAN-PLUGIN-SPEC.md 第 13 节。
+
+    这些条件都不是风格问题：id 后缀决定中台开不开原生窗口，entry 决定能不能 cd 到
+    插件目录再 exec 共用面板，data/ 两个文件决定界面有没有东西可画，快照里的数值
+    给了浮点，界面就会显示 5.4000000000000004。
+    """
+    bad = []
+    pid = str(m.get("id") or "")
+    if not pid.endswith("-refined"):
+        bad.append("id 必须以 -refined 结尾（中台按这个后缀开原生面板）")
+    if not str(m.get("name") or "").endswith("（炼化）"):
+        bad.append("name 应以「（炼化）」结尾，如 Orca（炼化）")
+    r = m.get("refined")
+    if not isinstance(r, dict):
+        bad.append("缺 refined 块（from / app / bundle / at / adapter）")
+    else:
+        for k in ("from", "app", "at", "adapter"):
+            if not r.get(k):
+                bad.append("refined 缺 %s" % k)
+    if str(m.get("entry") or "") != "run.command":
+        bad.append("entry 必须是 run.command（要先 cd 到插件目录，再 exec 共用面板）")
+    p = m.get("port")
+    lo, hi = REFINED_PORT
+    if not isinstance(p, int) or not (lo <= p <= hi):
+        bad.append("端口从 %d 起分配（%d-%d），现在是 %r" % (lo, lo, hi, p))
+
+    for f in ("data/export.py", "data/snapshot.json"):
+        if not (d / f).exists():
+            bad.append("缺 %s（export.py 翻译数据，snapshot.json 是界面的唯一输入）" % f)
+
+    snap_file = d / "data" / "snapshot.json"
+    if snap_file.exists():
+        try:
+            snap = json.loads(snap_file.read_text())
+        except Exception as e:  # noqa: BLE001
+            bad.append("snapshot.json 读不出来：%s" % e)
+            return bad
+        bad += check_snapshot(snap)
+    return bad
+
+
+def check_snapshot(snap) -> list[str]:
+    """快照的六条硬约束（协议 §13.5）。只查会画错的那几条，不查文案。"""
+    bad = []
+    if not isinstance(snap, dict):
+        return ["snapshot.json 顶层必须是对象"]
+    cards = snap.get("cards") or []
+    if not isinstance(cards, list):
+        bad.append("snapshot.cards 必须是数组")
+        cards = []
+    if len(cards) > 4:
+        bad.append("snapshot.cards 最多 4 张，现在 %d 张" % len(cards))
+    for i, c in enumerate(cards):
+        w = "snapshot.cards[%d]" % i
+        if not isinstance(c, dict):
+            bad.append(w + " 必须是对象")
+            continue
+        if "value" in c and not isinstance(c["value"], str):
+            bad.append(w + ".value 必须是字符串，现在是 %r" % (c["value"],))
+        if c.get("status") and c["status"] not in REFINED_STATUS:
+            bad.append(w + ".status 只能是 %s" % " | ".join(REFINED_STATUS))
+        for k, n in (("title", 32), ("subtitle", 48), ("unit", 8)):
+            if len(str(c.get(k, ""))) > n:
+                bad.append("%s.%s 超过 %d 字" % (w, k, n))
+    for i, s in enumerate(snap.get("sections") or []):
+        rows = (s or {}).get("rows") or []
+        if len(rows) > 12:
+            bad.append("snapshot.sections[%d] 有 %d 行，界面只画前 12 行" % (i, len(rows)))
+    return bad
+
+
 def check_one(p: dict, ports: dict) -> list[str]:
     m, d, bad = p["m"], p["dir"], []
     if "__error__" in m:
@@ -321,7 +401,9 @@ def check_one(p: dict, ports: dict) -> list[str]:
     if m.get("category") != p["cat"]:
         bad.append("category（%s）和所在目录（%s）不一致" % (m.get("category"), p["cat"]))
     if m.get("category") not in CAT_IDS:
-        bad.append("category 不在八个分类里：%s" % ", ".join(CAT_IDS))
+        bad.append("category 不在分类词表里（%d 类）：%s" % (len(CAT_IDS), ", ".join(CAT_IDS)))
+    if m.get("category") == "refined":
+        bad += check_refined(m, d)
     entry = str(m.get("entry") or "")
     ef = (d / entry) if entry else None
     if not entry:

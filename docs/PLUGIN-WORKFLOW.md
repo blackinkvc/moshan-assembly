@@ -46,10 +46,11 @@ plugins/
 ├── create/               ← 写作、排版、出图
 ├── dev/                  ← 开发：仓库、发布、调试
 ├── life/                 ← 生活：设备、健康、游戏
-└── sys/                  ← 系统：巡检、备份、传输
+├── sys/                  ← 系统：巡检、备份、传输
+└── refined/              ← 炼化：从本机已装软件导数据（协议 §13，多数情况不进本仓库）
 ```
 
-分类是**固定的八个**，写在 `pluginctl.CATS` 里。加分类要改代码，因为中台的仓库页
+分类是**固定的九个**，写在 `pluginctl.CATS` 里。加分类要改代码，因为中台的仓库页
 按这个顺序排；随手新建一个目录不会出现在任何地方。
 
 `plugins/<分类>/<id>/` 的 `<id>` 必须等于 `plugin.json` 的 `id`，而且符合
@@ -78,7 +79,7 @@ data_env/data_default/kind/nav/open/modules/repo/requires/update/platforms/icon`
 |---|---|---|
 | `schema` | 是 | 固定 `"moshan.plugin/1"`。用来区分「新目录」和「老的单文件清单」 |
 | `summary` | 是 | 一句话，仓库页和装配台列表就显示这一句。不超过 40 字 |
-| `category` | 是 | 八个分类之一（见上） |
+| `category` | 是 | 九个分类之一（见上） |
 | `app` | 用 run.py 时必填 | 真正要执行的命令，数组。`{port}` 会被替换成实际端口 |
 | `dev` | 否 | `{"port": 8891}`，装配台测试时用的端口；不给就自动挑一个空的 |
 

@@ -93,7 +93,7 @@ python3 tools/pluginctl.py index
 ```
 
 - `id`：`^[a-z][a-z0-9_-]{0,31}$`，必须等于目录名。
-- `category` 只能是 `workbench / collect / read / media / create / dev / life / sys` 八个。
+- `category` 只能是 `workbench / collect / read / media / create / dev / life / sys / refined` 九个。
 - `entry` 固定 `run.command`；**不写 `app`**（Swift 走壳脚本，没有 `app.py` 那回事）。
 - `port` / `dev.port`：挑一个没被占的，两个写同一个值。
 - `open` 保持 `embed`（中台网页版用 iframe 嵌）；原生窗口不看这个字段。

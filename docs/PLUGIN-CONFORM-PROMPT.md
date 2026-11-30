@@ -106,7 +106,7 @@ plugins/<分类>/<id>/          ← 目录名必须等于 id，分类必须等�
 | `id` | `^[a-z][a-z0-9_-]{0,31}$`，且 **等于目录名** | 中台装包时拒收 |
 | `version` | 语义化，改一次代码就 +0.0.1 | 包名是 `<id>-<ver>.moshanplug`，不升版会覆盖旧包 |
 | `summary` | 非空、≤40 字 | 仓库页一片空白 |
-| `category` | 八个之一，且**等于父目录名**：`workbench / collect / read / media / create / dev / life / sys` | 建了新目录也哪儿都不出现 |
+| `category` | 九个之一，且**等于父目录名**：`workbench / collect / read / media / create / dev / life / sys / refined` | 建了新目录也哪儿都不出现 |
 | `entry` | `run.py`，或 `run.command` / `start.command` / `run.sh` / `start.sh` | 指的文件不存在就红 |
 | `port` | 整数，**全库唯一**（live 用），建议 8800–8889 挑空的 | 撞端口 = check 红 + 中台抢端口 |
 | `dev.port` | 整数，**必须与 `port` 不同**，从 8890–8999 挑空的 | 见下方「最容易踩的一条」 |
@@ -298,7 +298,7 @@ ls ~/Documents/Moshan/09-个人工作台/{{NAME}}         # live 的数据，按
 ## 9 · 验收清单（逐条打勾，缺一条就不算完成）
 
 - [ ] `pluginctl check {{ID}}` 全绿（含端口不与全库冲突）
-- [ ] `id` == 目录名，`category` == 父目录名，且都在八个分类内
+- [ ] `id` == 目录名，`category` == 父目录名，且都在九个分类内
 - [ ] `port` 与 `dev.port` 是两个不同的空闲端口
 - [ ] `pack` 生成了 `plugins/_packs/{{ID}}-<ver>.moshanplug`
 - [ ] `index` 跑过，`catalog.json` 里有这一条，`pack` 路径指向真实文件
