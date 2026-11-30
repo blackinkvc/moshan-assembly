@@ -505,9 +505,11 @@ python3 tools/blueprint.py examples/blueprint-knowledge.json --out ... --topolog
 | --- | --- | --- |
 | 清单标识 | `schema: "moshan.plugin/1"` | 无 |
 | 分类 | `category: "refined"` + `group: "other"` | 只有 `group`，**没有 category、没有 kind** |
-| 启动 | `entry: "run.command"` | `cmd: "_插件/<id>-refined/run.command"` |
+| 启动 | `entry: "run.command"` | `cmd`：`["_插件/<id>-refined", "run.command"]`（两种形态都收，见下） |
 
-**`cmd` 是单串，不是数组。** 实测 `_工作台/plugins.json` 现有 10 个条目，10/10 都是 `"_插件/reader/run.command"` 这种形态；按 `["_插件/<id>", "run.command"]` 写会拼出错误路径，中台报「没配启动脚本」。**整条都不写 `cmd` 同样起不来** —— 炼化登记时必须补上。
+**`cmd` 必须写；怎么写两种都行。** 中台读 `plugins.json` 时会把 `["_插件/<id>", "run.command"]` 和 `"_插件/<id>/run.command"` 一律归一化成 `[目录, 文件]`，`/api/apps` 输出恒为数组，启动也按数组取（`moshan-server` 的 `apps.rs::norm_manifest` / `launch_app`）。现存 10 个条目是单串写法（历史遗留），照抄没错；新写的用数组更直白。
+
+真正致命的是**整条不写 `cmd`**：归一化后是 `null`，点开时直接回「没配启动脚本」—— 这是炼化插件登记时最容易漏的一步。
 
 ### 13.7 两个「炼化」，词重了，语义不重
 
