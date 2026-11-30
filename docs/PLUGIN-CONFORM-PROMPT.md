@@ -147,8 +147,14 @@ for p in $(seq 8890 8999); do lsof -nP -iTCP:$p >/dev/null 2>&1 || { echo "dev  
 4. **`exec` 真正的程序、自己处理 SIGTERM**：停插件发的是 SIGTERM 到**进程组**。
    多套一层 shell 又不同步信号 → 留孤儿进程、端口不释放、下次起不来。
    Swift 模板里那个 `DispatchSource.makeSignalSource(SIGTERM)` 别删。
-5. **两个 HTTP 出口都要有**：`GET /` 给人看的页面，`GET /api/cards` 给中台原生窗口。
-   中台**不装浏览器引擎**，读不到 HTML —— 只有页面没有 `/api/cards`，装进去就是一张空卡。
+5. **两个 HTTP 出口都要有**：`GET /` 给人看的页面，`GET /api/cards` 给原生面板。
+   **先看清现状再决定要不要为它花时间**（2026-11-30 核对中台 Rust 与原生外壳源码）：
+   - 中台 App 的侧栏来自 `plugins.json`，点开是 `NSWorkspace.open(url)`，一句
+     「还是网页版，临时用浏览器打开」——**它现在不读 `/api/cards`**（二进制里 0 处引用）；
+   - 中台网页版走 `/px/<id>/` 反代 + iframe，读的是你的 HTML，也不是 cards；
+   - `/api/cards` 是**已定、未接线**的契约（`native/Sources/MoshanNative/Launch.swift:53`）。
+     要做，理由只有一个：等原生面板接上时不用返工，且形状一次写对。
+   - 反过来说：**页面 `GET /` 才是今天真正被看见的东西**，别把力气全花在卡片上。
 
 ---
 
@@ -162,9 +168,9 @@ for p in $(seq 8890 8999); do lsof -nP -iTCP:$p >/dev/null 2>&1 || { echo "dev  
 - `value` 是给人一眼看的那个数（`12`、`3.2`、`"92%"`），别塞句子
 - `actions` ≤3，`path` 相对插件 base，破坏性操作用 `"danger": true` 或 `"confirm": true`
 - `updated_at` 用 ISO8601
-- **必须至少一张卡**；没有卡，中台里只有一行「这里没有内容」
+- **必须至少一张卡**；将来原生面板接上时，没有卡就只有一行「这里没有内容」
 - 卡片要一秒内算出来：读内存或缓存。**不要在 `/api/cards` 里扫盘、打外网**
-  （原生界面每 60 秒拉一次，慢的是整个界面）
+  （面板按秒级刷新，慢的是整个界面）
 
 有列表的插件（记账、收藏、待办、RSS）再加一个：
 
@@ -266,8 +272,8 @@ ls ~/Documents/Moshan/09-个人工作台/{{NAME}}         # live 的数据，按
 | `start` 20 秒超时，日志只有自己的 print | `ping` 路径没回 200，或服务监听在写死端口 | 契约 1、2 |
 | `Permission denied` | `run.command` / `bin/<id>` 丢了可执行位 | `chmod +x`，并确认打包时位被保留 |
 | 起来了，curl 命中「别人」的响应 | dev 落在 live 端口上，或 `port == dev.port` | 第 2 节端口规则 |
-| 中台里一张空卡 | `/api/cards` 返回了，但字段多了/少了，或被 schema 拒 | 第 4 节，`python3 -m json.tool` 对照 |
-| 中台没有侧栏入口 | `install --lane live` 只落盘，没登记 | 第 5 节最后一步 |
+| 中台「已装」里有、侧栏却没有 | 只装了目录，`plugins.json` 没这一行（`installed_packs` 会标 `registered: false`） | 第 5 节最后一步 |
+| 中台里点开是系统浏览器 | 原生面板还没接 cards，这是当前的正常行为 | 不用改，不是 bug |
 | 重启后数据没了 | 写到插件目录或 `/tmp` | 契约 3，改 `MOSHAN_DATA_DIR` |
 | `check` 报「category 和所在目录不一致」 | 目录放错分类，或清单里写了别的 | 挪目录或改 `category` |
 | 装完 `run.py` 报「没有 app」 | 清单被归一化抹了字段 | 确认 `entry: run.py` 且写了 `app` |
@@ -281,7 +287,7 @@ ls ~/Documents/Moshan/09-个人工作台/{{NAME}}         # live 的数据，按
 | 为了「合规」重写业务逻辑 | 你的活是补壳，不是重构；重写引入的 bug 比不合规更贵 |
 | 手改 `plugins/catalog.json`、`store.js`、`app/ui/data/plugins.js` | 生成物，下次 `index` 覆盖 |
 | 自己写第二套启动脚本、另定端口或数据变量 | 两边各写一套，装到中台就不一致 |
-| 在 `/api/cards` 里扫盘、打外网、做长活 | 每 60 秒拉一次，卡的是整个中台界面 |
+| 在 `/api/cards` 里扫盘、打外网、做长活 | 面板按秒级刷新，卡的是整个界面 |
 | 把业务数据写进插件目录 | 换版本就丢，必须走 `MOSHAN_DATA_DIR` |
 | 引第三方包 / 建 `Package.swift` / 要求用户装 runtime | 换台机器就跑不起来 |
 | `git add -A` / `reset --hard` / `clean -fd` | 同一工作区可能有别的窗口在写 |
@@ -300,7 +306,8 @@ ls ~/Documents/Moshan/09-个人工作台/{{NAME}}         # live 的数据，按
 - [ ] `/api/cards` 是合法 JSON，≥1 张卡，无 schema 之外字段
 - [ ] `/` 能打开，控制台无报错，深浅色都看过
 - [ ] `stop` 后端口立即释放（`lsof` 空），无孤儿进程
-- [ ] `install --lane live` 成功；中台里能看到入口并画得出卡
+- [ ] `install --lane live` 成功；中台「已装」里看得到，且 `plugins.json` 有这一行
+- [ ] 中台侧栏点开能进到页面（原生面板接 cards 前，走浏览器是正常行为）
 - [ ] 两条车道同时起，端口不同、数据目录不同、互不影响
 - [ ] 停 dev 后 live 仍在应答
 - [ ] `git status` 里只有：`plugins/<分类>/{{ID}}/`、`plugins/_packs/`、
