@@ -11,6 +11,25 @@ use std::process::Command;
 use tauri::menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder};
 use tauri::{Emitter, Manager};
 
+/// 把会阻塞的活挪到线程池里做。
+///
+/// Tauri 2 里**同步 command 是在主线程跑的**，而主线程就是 NSApplication 的事件
+/// 循环：一旦它被 `Command::output()` 占住（起 python、跑 git、curl 等一个 180 秒
+/// 的 HTTP），窗口就不再派发鼠标事件 —— 人看到的是「界面很卡，按钮点了没反应」，
+/// 可进程 CPU 往往是 0，看不出哪里忙。
+///
+/// 所有会起子进程 / 等网络 / 跑 git 的命令都从 `xxx_impl` 包一层这里：
+/// 界面照常转，响应回来再渲染。
+async fn bg<T, F>(f: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce() -> Result<T, String> + Send + 'static,
+{
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|e| format!("后台线程出错：{e}"))?
+}
+
 #[derive(Serialize)]
 struct AppInfo {
     version: String,
@@ -192,8 +211,14 @@ fn maker_stats(root: &PathBuf) -> serde_json::Value {
     })
 }
 
+/// 取「模块目录」那一页里内嵌的 JSON。`refresh` 时要起两个 python 子进程，
+/// 慢（几秒到几十秒），所以走线程池，别把事件循环按住。
 #[tauri::command]
-fn maker_html(refresh: bool) -> Result<serde_json::Value, String> {
+async fn maker_html(refresh: bool) -> Result<serde_json::Value, String> {
+    bg(move || maker_html_impl(refresh)).await
+}
+
+fn maker_html_impl(refresh: bool) -> Result<serde_json::Value, String> {
     let root = plugin_root();
     let mut note = String::new();
     if refresh {
@@ -250,8 +275,10 @@ fn moshan_base() -> String {
 /// `pocket_token`），之后它自己的 `/api/*` 才带得上 `x-token`。不给的话页面能打开，
 /// 卡片一直停在「读取中」：那是 401，不是慢。
 #[tauri::command]
-fn moshan_conn() -> serde_json::Value {
-    json!({ "base": moshan_base(), "token": moshan_token().unwrap_or_default() })
+async fn moshan_conn() -> serde_json::Value {
+    bg(|| Ok(json!({ "base": moshan_base(), "token": moshan_token().unwrap_or_default() })))
+        .await
+        .unwrap_or_else(|_| json!({ "base": "http://127.0.0.1:8323", "token": "" }))
 }
 
 /// 推送：把一条现成的入口推到墨山中台侧栏（走中台自己的 /api/apps/add）。
@@ -260,7 +287,11 @@ fn moshan_conn() -> serde_json::Value {
 /// （路径或网址），它只负责让侧栏多一个能点的东西；「按方案装」还没这个口子。
 /// 推一条、能点开，是现在真的能成立的语义。
 #[tauri::command]
-fn maker_push(name: String, url: String) -> Result<serde_json::Value, String> {
+async fn maker_push(name: String, url: String) -> Result<serde_json::Value, String> {
+    bg(move || maker_push_impl(name, url)).await
+}
+
+fn maker_push_impl(name: String, url: String) -> Result<serde_json::Value, String> {
     let tok = moshan_token().ok_or("找不到墨山的 token（Application Support/Moshan/config.json）")?;
     let body = json!({ "text": url, "name": name }).to_string();
     let hdr = format!("x-token: {tok}");
@@ -341,8 +372,14 @@ fn assembly_home() -> PathBuf {
         .join("cn.moshan.assembly")
 }
 
+/// 读索引 + 探活两条车道。探活是逐个连 300ms 超时，条目多了会攒成可感的停顿，
+/// 所以也放到线程池里（界面上「运行中/未运行」那个绿点等它回来再画）。
 #[tauri::command]
-fn plugin_list() -> Result<serde_json::Value, String> {
+async fn plugin_list() -> Result<serde_json::Value, String> {
+    bg(plugin_list_impl).await
+}
+
+fn plugin_list_impl() -> Result<serde_json::Value, String> {
     let repo = repo_root();
     let p = repo.join("plugins/catalog.json");
     let raw = fs::read_to_string(&p).map_err(|e| {
@@ -398,7 +435,11 @@ fn plugin_list() -> Result<serde_json::Value, String> {
 /// 起一个插件（临时端口，数据在插件自己的 .dev 下）。
 /// 走 pluginctl 的 start：它负责等 /api/ping、写 pid 文件、失败时把日志尾巴带回来。
 #[tauri::command]
-fn plugin_run(id: String) -> Result<serde_json::Value, String> {
+async fn plugin_run(id: String) -> Result<serde_json::Value, String> {
+    bg(move || plugin_run_impl(id)).await
+}
+
+fn plugin_run_impl(id: String) -> Result<serde_json::Value, String> {
     let repo = repo_root();
     let (ok, out, err) = pluginctl(&repo, &["start", &id, "--lane", "dev"]);
     if !ok {
@@ -413,7 +454,11 @@ fn plugin_run(id: String) -> Result<serde_json::Value, String> {
 }
 
 #[tauri::command]
-fn plugin_stop(id: String) -> Result<serde_json::Value, String> {
+async fn plugin_stop(id: String) -> Result<serde_json::Value, String> {
+    bg(move || plugin_stop_impl(id)).await
+}
+
+fn plugin_stop_impl(id: String) -> Result<serde_json::Value, String> {
     let repo = repo_root();
     let (ok, out, err) = pluginctl(&repo, &["stop", &id, "--lane", "dev"]);
     if !ok {
@@ -428,7 +473,11 @@ fn plugin_stop(id: String) -> Result<serde_json::Value, String> {
 /// 看着像它、点不动。能做的只有「切到前台」这一件事，交给炼化的胶水服务（8790）：
 /// 它认得上游形状（.app / xcode / electron），装配台不另记一套进程状态。
 #[tauri::command]
-fn glue_launch(id: String) -> Result<serde_json::Value, String> {
+async fn glue_launch(id: String) -> Result<serde_json::Value, String> {
+    bg(move || glue_launch_impl(id)).await
+}
+
+fn glue_launch_impl(id: String) -> Result<serde_json::Value, String> {
     let url = format!("http://127.0.0.1:8790/api/launch/{id}");
     let out = Command::new("curl")
         .args(["-s", "-m", "20", "-X", "POST", &url])
@@ -454,7 +503,11 @@ fn last_json(out: &str) -> serde_json::Value {
 /// Application Support/cn.moshan.assembly/_插件/<id>。
 /// 装完点「起测试实例」跑的就是刚装的这一份 —— 装的和跑的是同一个东西。
 #[tauri::command]
-fn plugin_install_self(id: String) -> Result<serde_json::Value, String> {
+async fn plugin_install_self(id: String) -> Result<serde_json::Value, String> {
+    bg(move || plugin_install_self_impl(id)).await
+}
+
+fn plugin_install_self_impl(id: String) -> Result<serde_json::Value, String> {
     let repo = repo_root();
     let (ok, out, err) = pluginctl(&repo, &["install", &id, "--lane", "dev"]);
     if !ok {
@@ -465,8 +518,14 @@ fn plugin_install_self(id: String) -> Result<serde_json::Value, String> {
 
 /// 装进中台：中台自己从 GitHub 拉一份，落到 ~/Documents/Moshan/_插件/<id>。
 /// 装配台不再端包、不再解包 —— 两边装的是同一个来源的同一份包，各落各的根。
+/// 注意这里是 `curl -m 180`：装一份包可能要拉三分钟。同步跑的话这三分钟里
+/// 窗口完全不响应 —— 所以必须在线程池里等它。
 #[tauri::command]
-fn plugin_install(id: String) -> Result<serde_json::Value, String> {
+async fn plugin_install(id: String) -> Result<serde_json::Value, String> {
+    bg(move || plugin_install_impl(id)).await
+}
+
+fn plugin_install_impl(id: String) -> Result<serde_json::Value, String> {
     let tok = moshan_token()
         .ok_or("找不到墨山的 token（Application Support/Moshan/config.json）")?;
     let body = json!({ "id": id, "lane": "live" }).to_string();
@@ -489,7 +548,11 @@ fn plugin_install(id: String) -> Result<serde_json::Value, String> {
 /// 重生成索引：改了 plugin.json / 打了新包之后点一下。
 /// 不自动跑 —— 索引变了会让「仓库」那一页和线上不一致，什么时候推由人决定。
 #[tauri::command]
-fn plugin_index() -> Result<serde_json::Value, String> {
+async fn plugin_index() -> Result<serde_json::Value, String> {
+    bg(plugin_index_impl).await
+}
+
+fn plugin_index_impl() -> Result<serde_json::Value, String> {
     let repo = repo_root();
     let (ok, out, err) = pluginctl(&repo, &["index"]);
     if !ok {
@@ -500,7 +563,11 @@ fn plugin_index() -> Result<serde_json::Value, String> {
 
 /// 新建插件：从 _template 复制，端口自动挑一个空的。
 #[tauri::command]
-fn plugin_new(id: String, name: String, category: String) -> Result<serde_json::Value, String> {
+async fn plugin_new(id: String, name: String, category: String) -> Result<serde_json::Value, String> {
+    bg(move || plugin_new_impl(id, name, category)).await
+}
+
+fn plugin_new_impl(id: String, name: String, category: String) -> Result<serde_json::Value, String> {
     let repo = repo_root();
     let (ok, out, err) = pluginctl(&repo, &["new", &id, "--name", &name, "--category", &category]);
     if !ok {
@@ -581,7 +648,11 @@ fn ahead_behind(repo: &PathBuf) -> (i64, i64) {
 }
 
 #[tauri::command]
-fn repo_state() -> Result<serde_json::Value, String> {
+async fn repo_state() -> Result<serde_json::Value, String> {
+    bg(repo_state_impl).await
+}
+
+fn repo_state_impl() -> Result<serde_json::Value, String> {
     let repo = repo_root();
     if !repo.join(".git").exists() {
         return Err(format!("{} 不是 git 仓库", repo.display()));
@@ -669,7 +740,11 @@ fn try_fetch(repo: &PathBuf) -> Result<&'static str, String> {
 /// `message` 为空时用一条带时间的默认提交信息；用户点按钮前已经看过要提交哪些
 /// 文件，所以这里 `git add -A` 是经过确认的动作，不是偷偷打包。
 #[tauri::command]
-fn repo_sync(push: bool, message: Option<String>) -> Result<serde_json::Value, String> {
+async fn repo_sync(push: bool, message: Option<String>) -> Result<serde_json::Value, String> {
+    bg(move || repo_sync_impl(push, message)).await
+}
+
+fn repo_sync_impl(push: bool, message: Option<String>) -> Result<serde_json::Value, String> {
     let repo = repo_root();
     let mut steps: Vec<String> = Vec::new();
     let mut pushed = false;
@@ -709,7 +784,7 @@ fn repo_sync(push: bool, message: Option<String>) -> Result<serde_json::Value, S
                     "error": "两条通道都不通",
                     "detail": errs,
                     "steps": steps,
-                    "state": repo_state()?,
+                    "state": repo_state_impl()?,
                 }))
             }
         }
@@ -744,7 +819,7 @@ fn repo_sync(push: bool, message: Option<String>) -> Result<serde_json::Value, S
         }
     }
 
-    let st = repo_state()?;
+    let st = repo_state_impl()?;
     let same = st["ahead"].as_i64() == Some(0) && st["behind"].as_i64() == Some(0);
     Ok(json!({
         "ok": same,
@@ -884,7 +959,7 @@ mod tests {
 
     #[test]
     fn maker_page_is_readable() {
-        let v = maker_html(false).expect("读不到 modules 页");
+        let v = maker_html_impl(false).expect("读不到 modules 页");
         let html = v["html"].as_str().unwrap_or("");
         assert!(html.len() > 10_000, "页面太小，像是空的：{} 字节", html.len());
         assert!(html.contains("id=\"registry\""), "页面里没有内嵌 registry");
@@ -894,7 +969,7 @@ mod tests {
     /* 只读仓库状态，不推不拉。这两条能拦住「路径算错 → 面板显示成空」那类毛病。 */
     #[test]
     fn repo_state_reads_this_repo() {
-        let v = repo_state().expect("读不到仓库状态");
+        let v = repo_state_impl().expect("读不到仓库状态");
         assert!(v["repo"].as_str().unwrap_or("").ends_with("2026_11_24_16-30-17"));
         assert_eq!(v["branch"].as_str(), Some("main"));
         assert!(v["url"].as_str().unwrap_or("").contains("moshan-assembly"));
@@ -911,30 +986,12 @@ mod tests {
     #[test]
     #[ignore]
     fn repo_sync_reports_real_errors() {
-        let v = repo_sync(false, None).expect("repo_sync 不该 panic");
+        let v = repo_sync_impl(false, None).expect("repo_sync 不该 panic");
         println!("{}", serde_json::to_string_pretty(&v).unwrap());
         assert!(v["steps"].is_array() || v["ok"] == true);
     }
 
-    /* 装包不再走线上，改由壳把本地包临时端到 127.0.0.1 交给中台。
-       这条测的就是「端出去的东西是不是包本身」—— 传错了中台会装上一个坏包。 */
-    #[test]
-    fn pack_served_once_over_localhost() {
-        use std::io::{Read, Write};
-
-        let f = repo_root().join("plugins/_packs/refine-0.3.0.moshanplug");
-        if !f.exists() {
-            return; // 还没打过包，没得测
-        }
-        let url = serve_pack_once(&f).expect("端不出去");
-        let addr = url.trim_start_matches("http://");
-        let host = addr.split('/').next().unwrap_or("");
-        let mut s = std::net::TcpStream::connect(host).expect("连不上本地端口");
-        s.write_all(b"GET / HTTP/1.1\r\nHost: local\r\n\r\n")
-            .expect("发不出请求");
-        let mut got = Vec::new();
-        s.read_to_end(&mut got).expect("读不回响应");
-        let want = fs::read(&f).expect("读不到包");
-        assert!(got.ends_with(&want), "响应体与包内容不一致");
-    }
+    /* 原先还有一条「把包临时端到 127.0.0.1 交给中台装」的测试。那个通道随
+       `serve_pack_once` 一起删掉了（现在两边都从 GitHub 拉，见 pluginctl
+       install --lane），函数没了测试却留着，`cargo test` 会编译不过 —— 一并删。 */
 }
