@@ -1,3 +1,6 @@
 .build/
 dist/
 .DS_Store
+
+# 对照截图（本地生成，体积大，不进仓库）
+compare/

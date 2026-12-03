@@ -94,8 +94,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func capture(to path: String) {
-        guard let view = controller?.window?.contentView,
+        guard let win = controller?.window, let view = win.contentView,
               let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        // layer-backed 视图的绘制是异步提交的，直接 cacheDisplay 会抓到还没画完的那一帧（release 下尤其明显）
+        win.displayIfNeeded()
+        view.layoutSubtreeIfNeeded()
+        view.displayIfNeeded()
+        CATransaction.flush()
         view.cacheDisplay(in: view.bounds, to: rep)
         if let data = rep.representation(using: .png, properties: [:]) {
             try? data.write(to: URL(fileURLWithPath: path))
