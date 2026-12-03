@@ -723,7 +723,15 @@ final class ReportPage: PageView {
         for f in atlas.stats.largest {
             s += "- \(Fmt.size(f.size))　`\(f.path)`\n"
         }
-        s += "\n## 类型构成\n\n"
+        if !atlas.churn.isEmpty {
+            s += "## 改动热点\n\n"
+            for (p, st) in atlas.churn.sorted(by: { $0.value.commits > $1.value.commits }).prefix(10) {
+                s += "- `\(p)`：\(st.commits) 次提交，+\(st.insertions)/−\(st.deletions)，最近 \(Fmt.date(st.last))\n"
+            }
+            s += "\n"
+        }
+
+        s += "## 类型构成\n\n"
         for k in atlas.stats.kinds {
             s += "- \(k.kind.label)：\(k.count) 个，\(Fmt.size(k.bytes))\n"
         }

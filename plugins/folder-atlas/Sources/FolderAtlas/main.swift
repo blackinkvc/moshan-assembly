@@ -27,6 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     let atlas = Atlas()
     var controller: MainWindowController?
+    var rulesSheet: RulesSheet?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let c = MainWindowController(atlas: atlas)
@@ -64,8 +65,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     NSApp.terminate(nil)
                 }
             }
+        } else if args.contains("--rules") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { [weak self] in
+                guard let self else { return }
+                let s = RulesSheet(atlas: self.atlas)
+                self.rulesSheet = s
+                s.present(in: self.controller?.window)
+            }
         } else if args.contains("--dump") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3.2) { [weak self] in
+                if args.contains("--rules-test"), let a = self?.atlas {
+                    print("[rules] default=\(a.violations.count) rules=\(a.rules.count) files=\(a.files.count) edges=\(a.edges.count)")
+                    a.applyRules([])
+                    print("[rules] off=\(a.violations.count)")
+                    a.resetRules()
+                    print("[rules] reset=\(a.violations.count)")
+                }
                 self?.dumpLayout()
                 NSApp.terminate(nil)
             }
@@ -143,6 +158,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let pal = NSMenuItem(title: "命令面板", action: #selector(showPalette), keyEquivalent: "k")
         pal.target = self
         viewMenu.addItem(pal)
+        viewMenu.addItem(.separator())
+        add(viewMenu, "编辑分层规则…", #selector(editRules), "")
         viewItem.submenu = viewMenu
 
         let winItem = NSMenuItem()
@@ -163,8 +180,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func openFolder() { atlas.pickFolder() }
     @objc private func rescan() {
+        if let u = atlas.lastScanURL { atlas.startScan(u); return }
         guard !atlas.root.isEmpty else { return }
         atlas.startScan(URL(fileURLWithPath: atlas.root))
+    }
+    @objc private func editRules() {
+        let s = RulesSheet(atlas: atlas)
+        rulesSheet = s
+        s.present(in: controller?.window)
     }
     @objc private func takeSnapshot() { atlas.addSnapshot() }
     @objc private func showReport() { atlas.view = .report }

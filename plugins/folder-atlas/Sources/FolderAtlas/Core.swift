@@ -71,7 +71,7 @@ struct Community {
     var color: NSColor { Theme.commColors[id % Theme.commColors.count] }
 }
 
-struct Rule {
+struct Rule: Codable {
     var name: String
     var from: String
     var to: String

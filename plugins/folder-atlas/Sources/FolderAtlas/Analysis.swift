@@ -66,6 +66,13 @@ final class Atlas: ObservableObject {
     @Published var commList: [Community] = []
     @Published var rules: [Rule] = []
     @Published var violations: [Violation] = []
+
+    /// git 改动热度：key 是相对扫描根的文件路径。没有 git 时是空的
+    @Published var churn: [String: ChurnStat] = [:]
+    @Published var churnNote: String = ""
+    /// 上次扫描的目录，重扫要用它（root 只是显示名，不是路径）
+    var lastScanURL: URL?
+    private var churnGeneration = 0
     @Published var stats = Stats()
 
     // 状态
@@ -513,6 +520,7 @@ final class Atlas: ObservableObject {
     private static let projKey = "fa.projects"
     private static let snapKey = "fa.snapshots"
     private static let lastKey = "fa.lastFolder"
+    private static let ruleKey = "fa.rules"
 
     func loadPersisted() {
         let d = UserDefaults.standard
@@ -523,6 +531,10 @@ final class Atlas: ObservableObject {
         if let data = d.data(forKey: Self.snapKey),
            let v = try? JSONDecoder().decode([Snapshot].self, from: data) {
             snapshots = v
+        }
+        if let data = d.data(forKey: Self.ruleKey),
+           let v = try? JSONDecoder().decode([Rule].self, from: data), !v.isEmpty {
+            rules = v
         }
     }
 
@@ -535,6 +547,46 @@ final class Atlas: ObservableObject {
     func saveSnapshots() {
         if let data = try? JSONEncoder().encode(snapshots) {
             UserDefaults.standard.set(data, forKey: Self.snapKey)
+        }
+    }
+
+    func saveRules() {
+        if let data = try? JSONEncoder().encode(rules) {
+            UserDefaults.standard.set(data, forKey: Self.ruleKey)
+        }
+    }
+
+    /// 规则改完立刻重算违规与健康分，不等重新扫描
+    func applyRules(_ new: [Rule]) {
+        rules = new
+        saveRules()
+        computeViolations()
+        computeStats()
+        dataVersion += 1
+    }
+
+    func resetRules() {
+        applyRules(Atlas.defaultRules)
+    }
+
+    // MARK: - 改动热度
+
+    func loadChurn(url: URL) {
+        churnGeneration += 1
+        let gen = churnGeneration
+        churn.removeAll()
+        churnNote = ""
+        let paths = files.map(\.path)
+        guard !paths.isEmpty else { return }
+        Churn.collect(dir: url, filePaths: paths) { [weak self] r in
+            guard let self, self.churnGeneration == gen else { return }
+            guard let r else { self.churnNote = ""; return }
+            self.churn = r.stats
+            self.churnNote = "git · \(r.commits) 次提交"
+            if ProcessInfo.processInfo.arguments.contains("--dump") {
+                print("[churn] files=\(r.stats.count) commits=\(r.commits)")
+            }
+            self.dataVersion += 1
         }
     }
 

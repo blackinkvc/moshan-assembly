@@ -228,6 +228,7 @@ final class GraphEngine {
         }
         alpha = 0
         settled = true
+        compact()
         fit()
         if ProcessInfo.processInfo.arguments.contains("--dump") {
             print("[relax] n=\(n) steps=\(count) settled=\(settled) size=\(Int(size.width))x\(Int(size.height))")
@@ -240,6 +241,31 @@ final class GraphEngine {
     func stop() {
         timer?.invalidate()
         timer = nil
+    }
+
+    /// 收敛后收拾离群叶子：几个度=1 的点飞在椭圆边缘，会把包围盒撑大，
+    /// fit 之后主体被压成正中间一小团。这里把它们拉回主簇附近再归一化。
+    private func compact() {
+        let n = nodes.count
+        guard n > 3 else { return }
+        var cx = 0.0, cy = 0.0
+        for nb in nodes { cx += nb.x; cy += nb.y }
+        cx /= Double(n); cy /= Double(n)
+        let (halfW, halfH) = ellipse()
+        let limit = 0.40 * min(halfW, halfH)
+        for i in nodes.indices where nodes[i].deg <= 1 {
+            let dx = nodes[i].x - cx, dy = nodes[i].y - cy
+            let d = (dx * dx + dy * dy).squareRoot()
+            guard d > limit else { continue }
+            nodes[i].x = cx + dx / d * limit
+            nodes[i].y = cy + dy / d * limit
+            nodes[i].vx = 0; nodes[i].vy = 0
+        }
+    }
+
+    private func ellipse() -> (Double, Double) {
+        (max(70.0, (Double(size.width) / 2 - 54) * 0.86),
+         max(70.0, (Double(size.height) / 2 - 42) * 0.86))
     }
 
     private func step() {
@@ -282,8 +308,7 @@ final class GraphEngine {
         }
 
         // 椭圆边界：按画布尺寸取，整图始终在画面内，且形状不会被拉成一条
-        let halfW = max(70.0, (Double(size.width) / 2 - 54) * 0.86)
-        let halfH = max(70.0, (Double(size.height) / 2 - 42) * 0.86)
+        let (halfW, halfH) = ellipse()
         for k in nodes.indices {
             // 叶子节点向心更强，避免被斥力甩到画布边缘
             let pull = nodes[k].deg <= 1 ? 0.030 : 0.011

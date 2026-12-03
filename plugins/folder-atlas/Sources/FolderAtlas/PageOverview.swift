@@ -3,8 +3,8 @@ import AppKit
 // MARK: - 小卡
 
 func kpiCard(_ label: String, _ value: String, _ sub: String,
-             accent: NSColor = Theme.ink) -> NSView {
-    let box = NSView()
+             accent: NSColor = Theme.ink, onClick: (() -> Void)? = nil) -> NSView {
+    let box = KpiBox()
     box.translatesAutoresizingMaskIntoConstraints = false
     box.wantsLayer = true
     box.layer?.backgroundColor = Theme.panel.cgColor
@@ -23,7 +23,17 @@ func kpiCard(_ label: String, _ value: String, _ sub: String,
         stack.topAnchor.constraint(equalTo: box.topAnchor, constant: 9),
         stack.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -9),
     ])
+    if let onClick {
+        box.handler = onClick
+        box.addGestureRecognizer(NSClickGestureRecognizer(target: box, action: #selector(KpiBox.click(_:))))
+    }
     return box
+}
+
+/// 让 KPI 卡整块可点
+final class KpiBox: NSView {
+    var handler: (() -> Void)?
+    @objc func click(_ g: NSClickGestureRecognizer) { handler?() }
 }
 
 private func hRow(_ views: [NSView], spacing: CGFloat = 6) -> NSStackView {
@@ -35,6 +45,7 @@ private func hRow(_ views: [NSView], spacing: CGFloat = 6) -> NSStackView {
 final class OverviewPage: PageView {
 
     private let scrollDoc = FlippedView()
+    private var rulesSheet: RulesSheet?
     private let stack = FillStack(12)
 
     override init(atlas: Atlas) {
@@ -81,15 +92,23 @@ final class OverviewPage: PageView {
                             accent: s.isolated.isEmpty ? Theme.green : Theme.amber))
         row2.append(kpiCard("最大深度", "\(s.maxDepth)", "目录层级"))
         row2.append(kpiCard("扩展名", "\(Set(atlas.files.map(\.ext)).count)", "种文件类型"))
-        row2.append(kpiCard("规则违规", "\(atlas.violations.count)", "分层约束",
-                            accent: atlas.violations.isEmpty ? Theme.green : Theme.red))
+        row2.append(kpiCard("规则违规", "\(atlas.violations.count)", "分层约束 · 点击编辑",
+                            accent: atlas.violations.isEmpty ? Theme.green : Theme.red,
+                            onClick: { [weak self] in
+            guard let self else { return }
+            let sheet = RulesSheet(atlas: self.atlas)
+            self.rulesSheet = sheet
+            sheet.present(in: self.window)
+        }))
 
         stack.addArrangedSubview(equalRow(row1))
         stack.addArrangedSubview(equalRow(row2))
 
         // 两列
         let colA = vstack([compositionCard(), largestDirsCard(), recentCard(), spacer()], spacing: 12, align: .width)
-        let colB = vstack([healthCard(), hubsCard(), largestFilesCard(), spacer()], spacing: 12, align: .width)
+        var bCards: [NSView] = [healthCard(), hubsCard(), largestFilesCard()]
+        if !atlas.churn.isEmpty { bCards.append(churnCard()) }
+        let colB = vstack(bCards + [spacer()], spacing: 12, align: .width)
         let two = hstack([colA, colB], spacing: 12, align: .top)
         two.distribution = .fillEqually
         stack.addArrangedSubview(two)
@@ -269,6 +288,39 @@ final class OverviewPage: PageView {
             row.widthAnchor.constraint(equalTo: rows.widthAnchor).isActive = true
         }
         return CardView(title: "最近改动", trailing: "按修改时间", content: rows)
+    }
+
+    /// git 改动热度：提交次数代表「这块地最近被踩得多」
+    private func churnCard() -> NSView {
+        let rows = FillStack(4)
+        let top = atlas.churn.sorted { $0.value.commits > $1.value.commits }.prefix(6)
+        let peak = max(1, top.first?.value.commits ?? 1)
+        for (path, st) in top {
+            let row = HoverRow()
+            let name = lbl(P.base(path), size: 9.5, color: Theme.ink2, mono: true)
+            name.widthAnchor.constraint(equalToConstant: 150).isActive = true
+            name.lineBreakMode = .byTruncatingMiddle
+            let bar = BarView(height: 5)
+            bar.ratio = Double(st.commits) / Double(peak)
+            bar.color = Theme.violet
+            let n = lbl("\(st.commits)", size: 9, color: Theme.ink3, mono: true)
+            n.widthAnchor.constraint(equalToConstant: 26).isActive = true
+            n.alignment = .right
+            let h = hstack([name, bar, n], spacing: 7)
+            h.translatesAutoresizingMaskIntoConstraints = false
+            row.addSubview(h)
+            NSLayoutConstraint.activate([
+                h.leadingAnchor.constraint(equalTo: row.leadingAnchor),
+                h.trailingAnchor.constraint(equalTo: row.trailingAnchor),
+                h.topAnchor.constraint(equalTo: row.topAnchor, constant: 1),
+                h.bottomAnchor.constraint(equalTo: row.bottomAnchor, constant: -1),
+            ])
+            row.onClick = { [weak self] in self?.atlas.selected = path }
+            rows.addArrangedSubview(row)
+            row.widthAnchor.constraint(equalTo: rows.widthAnchor).isActive = true
+        }
+        return CardView(title: "改动热点", trailing: atlas.churnNote.isEmpty ? "近 800 次提交" : atlas.churnNote,
+                        content: rows)
     }
 
     private func largestFilesCard() -> NSView {

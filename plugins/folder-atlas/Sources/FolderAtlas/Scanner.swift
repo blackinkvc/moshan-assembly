@@ -36,6 +36,16 @@ enum Scanner {
         let t0 = Date()
         let fm = FileManager.default
         let root = url.lastPathComponent
+        // /tmp 这种目录会被解析成 /private/tmp，enumerator 回的是真实路径，
+        // 只拿 url.path 做前缀剥离会把整棵树都当成「外部路径」丢掉。
+        // URL.resolvingSymlinksInPath 不会把 /tmp -> /private/tmp 这种系统链接解开，用 realpath
+        let base: String = {
+            let raw = url.standardizedFileURL.path
+            var buf = [CChar](repeating: 0, count: Int(PATH_MAX))
+            if let p = raw.withCString({ realpath($0, &buf) }) { return String(cString: p) }
+            return raw
+        }()
+        let baseComps = base.split(separator: "/")
         let keys: [URLResourceKey] = [.isDirectoryKey, .fileSizeKey,
                                       .contentModificationDateKey, .isSymbolicLinkKey]
 
@@ -46,7 +56,8 @@ enum Scanner {
         let maxFiles = 40_000
         var counter = 0
 
-        guard let en = fm.enumerator(at: url, includingPropertiesForKeys: keys,
+        let scanURL = URL(fileURLWithPath: base, isDirectory: true)
+        guard let en = fm.enumerator(at: scanURL, includingPropertiesForKeys: keys,
                                      options: [.skipsHiddenFiles], errorHandler: { _, _ in true })
         else {
             return Result(root: root, nodes: [], edges: [], truncated: false,
@@ -62,8 +73,17 @@ enum Scanner {
             let rv = try? item.resourceValues(forKeys: Set(keys))
             if rv?.isSymbolicLink == true { continue }
 
-            let rel = item.path.replacingOccurrences(of: url.path + "/", with: "")
-            if rel.hasPrefix("/") || rel == url.path { continue }
+            var rel = item.path
+            if rel.hasPrefix(base + "/") {
+                rel = String(rel.dropFirst(base.count + 1))
+            } else if rel == base {
+                continue
+            } else {
+                let ic = rel.split(separator: "/")
+                guard ic.count > baseComps.count, ic.starts(with: baseComps) else { continue }
+                rel = ic.dropFirst(baseComps.count).joined(separator: "/")
+            }
+            if rel.isEmpty || rel.hasPrefix("/") { continue }
 
             if rv?.isDirectory == true {
                 nodes.append(FNode(path: rel, name: name, isDir: true, size: 0,

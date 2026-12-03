@@ -549,6 +549,10 @@ final class InspectorView: NSView {
         row("体积", Fmt.size(n.size))
         if n.isDir { row("文件数", "\(n.count)") }
         row("修改", Fmt.date(n.mtime))
+        if let c = atlas.churn[n.path] {
+            row("改动", "\(c.commits) 次")
+            row("增删", "+\(c.insertions) / −\(c.deletions)")
+        }
         row("深度", "\(n.depth)")
         row("出向", "\(atlas.outNb[n.path]?.count ?? 0)")
         row("入向", "\(atlas.inNb[n.path]?.count ?? 0)")
@@ -672,6 +676,7 @@ extension Atlas {
     func startScan(_ url: URL) {
         guard !isScanning else { return }
         isScanning = true
+        lastScanURL = url
         scanNote = "正在读取目录…"
         let progress: (Int, String) -> Void = { [weak self] n, p in
             DispatchQueue.main.async {
@@ -688,6 +693,8 @@ extension Atlas {
                 self.scanNote = ""
                 self.rememberFolder(url.path)
                 self.dataVersion += 1
+                // git 改动热度是附加信息：后台跑，跑不出来就当没有
+                self.loadChurn(url: url)
             }
         }
     }
