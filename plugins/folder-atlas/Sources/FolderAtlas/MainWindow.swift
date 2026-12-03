@@ -191,11 +191,18 @@ final class MainWindowController: NSWindowController {
 
 // MARK: - 侧栏
 
+/// NSMenuItem 只认 target/action，用一个小对象把闭包背进去（菜单项会持有它）
+final class MenuAction: NSObject {
+    var handler: (() -> Void)?
+    @objc func fire() { handler?() }
+}
+
 final class SidebarView: NSView {
 
     private let atlas: Atlas
     private let sourceLabel = lbl("", size: 9.5, color: Theme.ink3, mono: true)
     private let projectStack = FillStack(2)
+    private let recentStack = FillStack(2)
     private let navStack = FillStack(1)
     private var navButtons: [ViewKind: FlatButton] = [:]
     private let statFiles = lbl("", size: 10, weight: .medium, color: Theme.ink2, mono: true)
@@ -238,10 +245,13 @@ final class SidebarView: NSView {
             projHead.heightAnchor.constraint(equalToConstant: 20),
         ])
 
-        let bodyStack = vstack([projHead, projectStack, hairline(), lbl("视图", size: 10, weight: .semibold, color: Theme.ink3), navStack],
+        let recentHead = lbl("最近打开", size: 10, weight: .semibold, color: Theme.ink3)
+        let bodyStack = vstack([projHead, projectStack, recentHead, recentStack, hairline(),
+                                lbl("视图", size: 10, weight: .semibold, color: Theme.ink3), navStack],
                                spacing: 6, align: .width)
         bodyStack.setCustomSpacing(10, after: projectStack)
-        bodyStack.setCustomSpacing(8, after: bodyStack.arrangedSubviews[2])
+        bodyStack.setCustomSpacing(10, after: recentStack)
+        bodyStack.setCustomSpacing(8, after: bodyStack.arrangedSubviews[4])
         let doc = FlippedView()
         let bodyPad = padded(bodyStack, 0, 8, 10, 8)
         doc.addSubview(bodyPad)
@@ -323,13 +333,14 @@ final class SidebarView: NSView {
         }
 
         rebuildProjects()
+        rebuildRecent()
     }
 
     private func rebuildProjects() {
         for v in projectStack.arrangedSubviews { projectStack.removeArrangedSubview(v); v.removeFromSuperview() }
         if atlas.projects.isEmpty {
-            let hint = lblWrap("把目录记成项目卡，点一下全站聚焦", size: 10, color: Theme.ink3)
-            hint.alignment = .left
+            let hint = lbl("把目录记成项目卡", size: 10, color: Theme.ink3)
+            hint.toolTip = "在项目卡里把一组文件绑成工作单元，点一下所有视图按它收窄"
             projectStack.addArrangedSubview(hint)
             hint.widthAnchor.constraint(equalTo: projectStack.widthAnchor).isActive = true
             return
@@ -365,6 +376,63 @@ final class SidebarView: NSView {
             }
             projectStack.addArrangedSubview(row)
             row.widthAnchor.constraint(equalTo: projectStack.widthAnchor).isActive = true
+        }
+    }
+
+    private func rebuildRecent() {
+        for v in recentStack.arrangedSubviews {
+            recentStack.removeArrangedSubview(v)
+            v.removeFromSuperview()
+        }
+        if atlas.recent.isEmpty {
+            let hint = lbl("拖进来的目录会留在这", size: 10, color: Theme.ink3)
+            hint.toolTip = "拖入或打开过的目录都会记在这里，重启也不清空"
+            recentStack.addArrangedSubview(hint)
+            hint.widthAnchor.constraint(equalTo: recentStack.widthAnchor).isActive = true
+            return
+        }
+        for r in atlas.recent.prefix(6) {
+            let row = HoverRow()
+            row.active = atlas.lastScanURL?.path == r.path
+            let dot = Dot(color: row.active ? Theme.teal : Theme.line, size: 5)
+            let name = lbl(r.name, size: 10.5, color: row.active ? Theme.ink : Theme.ink2)
+            name.lineBreakMode = .byTruncatingTail
+            name.toolTip = r.path
+            let meta = lbl("\(Fmt.num(r.files)) 文件 · \(Fmt.ago(r.date))", size: 8.5, color: Theme.ink3, mono: true)
+            // 时间这行短且必须可读，宁可让名字截断
+            meta.setContentCompressionResistancePriority(.required, for: .horizontal)
+            let text = vstack([name, meta], spacing: 0, align: .width)
+            let line = hstack([dot, text, spacer()], spacing: 6)
+            line.translatesAutoresizingMaskIntoConstraints = false
+            row.addSubview(line)
+            NSLayoutConstraint.activate([
+                line.leadingAnchor.constraint(equalTo: row.leadingAnchor, constant: 6),
+                line.trailingAnchor.constraint(equalTo: row.trailingAnchor, constant: -5),
+                line.topAnchor.constraint(equalTo: row.topAnchor, constant: 2),
+                line.bottomAnchor.constraint(equalTo: row.bottomAnchor, constant: -2),
+            ])
+            row.onClick = { [weak self] in
+                guard let self, self.atlas.lastScanURL?.path != r.path else { return }
+                self.atlas.startScan(URL(fileURLWithPath: r.path))
+            }
+            // 侧栏太窄，删除放右键菜单里，别跟时间行抢宽度
+            row.toolTip = "点击打开 · 右键可移除"
+            let menu = NSMenu()
+            let reveal = MenuAction()
+            reveal.handler = { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: r.path)]) }
+            let mi1 = NSMenuItem(title: "在访达中显示", action: #selector(MenuAction.fire), keyEquivalent: "")
+            mi1.target = reveal
+            mi1.representedObject = reveal
+            menu.addItem(mi1)
+            let remove = MenuAction()
+            remove.handler = { [weak self] in self?.atlas.removeRecent(r.path) }
+            let mi2 = NSMenuItem(title: "从「最近打开」移除", action: #selector(MenuAction.fire), keyEquivalent: "")
+            mi2.target = remove
+            mi2.representedObject = remove
+            menu.addItem(mi2)
+            row.menu = menu
+            recentStack.addArrangedSubview(row)
+            row.widthAnchor.constraint(equalTo: recentStack.widthAnchor).isActive = true
         }
     }
 
@@ -632,7 +700,31 @@ final class EmptyPage: PageView {
         open.heightAnchor.constraint(equalToConstant: 26).isActive = true
 
         var arr: [NSView] = [icon, t, s, open]
-        if let last = atlas.lastFolder {
+        if !atlas.recent.isEmpty {
+            let list = FillStack(2)
+            for r in atlas.recent.prefix(4) {
+                let row = HoverRow()
+                let name = lbl(r.name, size: 11, color: Theme.ink)
+                name.lineBreakMode = .byTruncatingMiddle
+                let meta = lbl("\(Fmt.num(r.files)) 文件 · \(Fmt.ago(r.date))", size: 9, color: Theme.ink3, mono: true)
+                let line = hstack([name, spacer(), meta], spacing: 8)
+                line.translatesAutoresizingMaskIntoConstraints = false
+                row.addSubview(line)
+                NSLayoutConstraint.activate([
+                    line.leadingAnchor.constraint(equalTo: row.leadingAnchor, constant: 9),
+                    line.trailingAnchor.constraint(equalTo: row.trailingAnchor, constant: -9),
+                    line.topAnchor.constraint(equalTo: row.topAnchor, constant: 4),
+                    line.bottomAnchor.constraint(equalTo: row.bottomAnchor, constant: -4),
+                ])
+                row.onClick = { [weak self] in self?.atlas.startScan(URL(fileURLWithPath: r.path)) }
+                list.addArrangedSubview(row)
+                row.widthAnchor.constraint(equalTo: list.widthAnchor).isActive = true
+            }
+            let card = CardView(title: "最近打开", trailing: "\(atlas.recent.count) 条", content: list)
+            card.translatesAutoresizingMaskIntoConstraints = false
+            card.widthAnchor.constraint(equalToConstant: 392).isActive = true
+            arr.append(card)
+        } else if let last = atlas.lastFolder {
             let again = FlatButton("再次打开 \(P.base(last))") { [weak self] in
                 self?.atlas.startScan(URL(fileURLWithPath: last))
             }
@@ -640,13 +732,24 @@ final class EmptyPage: PageView {
         }
         let stack = vstack(arr, spacing: 10, align: .centerX)
         addSubview(stack)
+        if ProcessInfo.processInfo.arguments.contains("--dump") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+                guard let self else { return }
+                for v in self.subviews {
+                    print("[empty] \(type(of: v)) \(Int(v.frame.minX)),\(Int(v.frame.minY)) \(Int(v.frame.width))x\(Int(v.frame.height))")
+                    for c in v.subviews.prefix(8) {
+                        print("   - \(type(of: c)) \(Int(c.frame.minX)),\(Int(c.frame.minY)) \(Int(c.frame.width))x\(Int(c.frame.height)) hidden=\(c.isHidden)")
+                    }
+                }
+            }
+        }
         NSLayoutConstraint.activate([
             stack.centerXAnchor.constraint(equalTo: centerXAnchor),
             stack.centerYAnchor.constraint(equalTo: centerYAnchor, constant: -20),
             stack.widthAnchor.constraint(lessThanOrEqualToConstant: 460),
         ])
 
-        let hint = lbl("⌘O 打开 · ⌘K 命令 · 拖入任意文件夹覆盖当前", size: 9.5, color: Theme.ink3, mono: true)
+        let hint = lbl("⌘O 打开 · ⌘K 命令 · 拖入文件夹会记进「最近打开」", size: 9.5, color: Theme.ink3, mono: true)
         addSubview(hint)
         hint.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
@@ -692,6 +795,11 @@ extension Atlas {
                 self.isScanning = false
                 self.scanNote = ""
                 self.rememberFolder(url.path)
+                // 截图自检时不要把测试目录写进用户的「最近打开」
+                if !ProcessInfo.processInfo.arguments.contains("--shot") {
+                    self.recordRecent(path: url.path, name: url.lastPathComponent,
+                                      files: r.nodes.lazy.filter { !$0.isDir }.count)
+                }
                 self.dataVersion += 1
                 // git 改动热度是附加信息：后台跑，跑不出来就当没有
                 self.loadChurn(url: url)

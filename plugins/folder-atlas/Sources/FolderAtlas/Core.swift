@@ -107,6 +107,14 @@ struct Snapshot: Codable {
     let cycles: Int
 }
 
+/// 最近打开过的目录：拖进来、选进来、命令面板打开都记一份，重启后不丢
+struct RecentFolder: Codable, Hashable {
+    var path: String
+    var name: String
+    var files: Int = 0
+    var date: Date = Date()
+}
+
 struct Project: Codable, Hashable {
     var id = UUID()
     var name: String

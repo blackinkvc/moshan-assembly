@@ -102,9 +102,10 @@ final class Atlas: ObservableObject {
     @Published var elapsed: TimeInterval = 0
     @Published var dataVersion = 0
 
-    // 项目卡 / 快照
+    // 项目卡 / 快照 / 最近打开
     @Published var projects: [Project] = []
     @Published var snapshots: [Snapshot] = []
+    @Published var recent: [RecentFolder] = []
 
     init() {
         rules = Atlas.defaultRules
@@ -517,13 +518,26 @@ final class Atlas: ObservableObject {
 
     // MARK: - 持久化
 
+    /// 固定 suite：直接跑二进制（域 = 进程名）和 `open .app`（域 = bundle id）会写到两个地方，
+    /// 用户看到的就是「拖进去的东西一重启就没了」。这里统一到一个域，并把旧域的值迁过来。
+    static let store: UserDefaults = {
+        let suite = UserDefaults(suiteName: "local.folderatlas") ?? .standard
+        let legacy = UserDefaults(suiteName: "FolderAtlas")
+        let keys = ["fa.projects", "fa.snapshots", "fa.rules", "fa.recent", "fa.lastFolder"]
+        for k in keys where suite.object(forKey: k) == nil {
+            if let v = legacy?.object(forKey: k) { suite.set(v, forKey: k) }
+        }
+        return suite
+    }()
+
     private static let projKey = "fa.projects"
     private static let snapKey = "fa.snapshots"
     private static let lastKey = "fa.lastFolder"
     private static let ruleKey = "fa.rules"
+    private static let recentKey = "fa.recent"
 
     func loadPersisted() {
-        let d = UserDefaults.standard
+        let d = Self.store
         if let data = d.data(forKey: Self.projKey),
            let v = try? JSONDecoder().decode([Project].self, from: data) {
             projects = v
@@ -536,23 +550,27 @@ final class Atlas: ObservableObject {
            let v = try? JSONDecoder().decode([Rule].self, from: data), !v.isEmpty {
             rules = v
         }
+        if let data = d.data(forKey: Self.recentKey),
+           let v = try? JSONDecoder().decode([RecentFolder].self, from: data) {
+            recent = v
+        }
     }
 
     func saveProjects() {
         if let data = try? JSONEncoder().encode(projects) {
-            UserDefaults.standard.set(data, forKey: Self.projKey)
+            Self.store.set(data, forKey: Self.projKey)
         }
     }
 
     func saveSnapshots() {
         if let data = try? JSONEncoder().encode(snapshots) {
-            UserDefaults.standard.set(data, forKey: Self.snapKey)
+            Self.store.set(data, forKey: Self.snapKey)
         }
     }
 
     func saveRules() {
         if let data = try? JSONEncoder().encode(rules) {
-            UserDefaults.standard.set(data, forKey: Self.ruleKey)
+            Self.store.set(data, forKey: Self.ruleKey)
         }
     }
 
@@ -591,11 +609,34 @@ final class Atlas: ObservableObject {
     }
 
     func rememberFolder(_ path: String) {
-        UserDefaults.standard.set(path, forKey: Self.lastKey)
+        Self.store.set(path, forKey: Self.lastKey)
     }
 
     var lastFolder: String? {
-        UserDefaults.standard.string(forKey: Self.lastKey)
+        Self.store.string(forKey: Self.lastKey)
+    }
+
+    // MARK: - 最近打开
+
+    func saveRecent() {
+        if let data = try? JSONEncoder().encode(recent) {
+            Self.store.set(data, forKey: Self.recentKey)
+        }
+    }
+
+    /// 打开一个目录就记一笔：同路径提到最前，最多留 10 条
+    func recordRecent(path: String, name: String, files: Int) {
+        recent.removeAll { $0.path == path }
+        recent.insert(RecentFolder(path: path, name: name, files: files, date: Date()), at: 0)
+        if recent.count > 10 { recent = Array(recent.prefix(10)) }
+        saveRecent()
+        dataVersion += 1
+    }
+
+    func removeRecent(_ path: String) {
+        recent.removeAll { $0.path == path }
+        saveRecent()
+        dataVersion += 1
     }
 
     func addSnapshot() {

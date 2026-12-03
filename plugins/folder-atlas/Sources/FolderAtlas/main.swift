@@ -43,6 +43,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let args = CommandLine.arguments
         if let i = args.firstIndex(of: "--path"), i + 1 < args.count {
             atlas.startScan(URL(fileURLWithPath: args[i + 1]))
+        } else if !args.contains("--shot"),
+                  let last = atlas.lastFolder,
+                  FileManager.default.fileExists(atPath: last) {
+            // 重启后直接回到上次的目录：不动手就还是原来那一份，别把界面清成空状态
+            if args.contains("--dump") { print("[restore] \(last)") }
+            atlas.startScan(URL(fileURLWithPath: last))
         }
         if let i = args.firstIndex(of: "--shot"), i + 1 < args.count {
             let path = args[i + 1]
