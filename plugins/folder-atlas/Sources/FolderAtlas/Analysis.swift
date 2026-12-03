@@ -81,7 +81,11 @@ final class Atlas: ObservableObject {
     @Published var colorMode = "kind"
     @Published var tmPath = ""
     @Published var tmMode = "size"
-    @Published var tlUnit = "month"
+    @Published var tlUnit = "day"
+    /// 图谱局部模式：只显示选中节点的 2 跳邻域
+    @Published var localMode = false
+    /// 本次载入是否刚自动打了基线快照（用于提示）
+    var justBaselined = false
 
     // 载入
     @Published var isScanning = false
@@ -145,10 +149,22 @@ final class Atlas: ObservableObject {
                 p = P.parent(cur, root: root)
             }
         }
+        // 目录的修改时间取子树里最新的文件时间，比 nil 有用
+        var mtimeAcc: [String: Date] = [:]
+        for f in files {
+            guard let m = f.mtime else { continue }
+            var p = P.parent(f.path, root: root)
+            var guardSet = Set<String>()
+            while let cur = p, guardSet.insert(cur).inserted {
+                if (mtimeAcc[cur] ?? .distantPast) < m { mtimeAcc[cur] = m }
+                p = P.parent(cur, root: root)
+            }
+        }
         for i in dirs.indices {
             let p = dirs[i].path
             dirs[i].size = sizeAcc[p] ?? dirs[i].size
             dirs[i].count = countAcc[p] ?? 0
+            if dirs[i].mtime == nil { dirs[i].mtime = mtimeAcc[p] }
             nodes[p] = dirs[i]
         }
 
@@ -195,6 +211,15 @@ final class Atlas: ObservableObject {
         selected = nil
         filterPath = nil
         tmPath = ""
+
+        // 这个目录还没有任何快照时，自动留一张基线，对比页一进去就有内容
+        if snapshots.filter({ $0.root == root }).isEmpty {
+            snapshots.append(Snapshot(root: root, label: "基线",
+                                      date: Date(), files: stats.fileCount, dirs: stats.dirCount,
+                                      bytes: stats.totalBytes, edges: stats.extracted, cycles: sccs.count))
+            saveSnapshots()
+            justBaselined = true
+        }
     }
 
     // MARK: - 统计
@@ -413,20 +438,74 @@ final class Atlas: ObservableObject {
     }
 
     func timeline(unit: String) -> [(String, Int, Int)] {
-        var buckets: [String: (Int, Int)] = [:]
-        for f in files {
-            guard let d = f.mtime else { continue }
-            let k = unit == "month" ? Fmt.month(d) : Fmt.md.string(from: d)
-            var cur = buckets[k] ?? (0, 0)
-            cur.0 += 1; cur.1 += f.size
-            buckets[k] = cur
+        timelineBuckets(unit: unit).map { ($0.label, $0.total, $0.bytes) }
+    }
+
+    /// 连续时间桶：空档补零，柱状图才连得起来
+    func timelineBuckets(unit: String) -> [TlBucket] {
+        let cal = Calendar.current
+        let dated = files.compactMap { f -> (FNode, Date)? in f.mtime.map { (f, $0) } }
+        guard !dated.isEmpty else { return [] }
+        let dates = dated.map(\.1)
+        guard let minD = dates.min(), let maxD = dates.max() else { return [] }
+
+        var edges: [Date] = []
+        if unit == "month" {
+            var c = cal.date(from: cal.dateComponents([.year, .month], from: minD)) ?? minD
+            let end = cal.date(from: cal.dateComponents([.year, .month], from: maxD)) ?? maxD
+            while c <= end, edges.count < 40 {
+                edges.append(c)
+                c = cal.date(byAdding: .month, value: 1, to: c) ?? c.addingTimeInterval(86400 * 31)
+            }
+        } else if unit == "week" {
+            var c = cal.dateInterval(of: .weekOfYear, for: minD)?.start ?? minD
+            let end = cal.dateInterval(of: .weekOfYear, for: maxD)?.start ?? maxD
+            while c <= end, edges.count < 60 {
+                edges.append(c)
+                c = cal.date(byAdding: .weekOfYear, value: 1, to: c) ?? c.addingTimeInterval(86400 * 7)
+            }
+        } else {
+            var c = cal.startOfDay(for: minD)
+            let end = cal.startOfDay(for: maxD)
+            while c <= end, edges.count < 400 {
+                edges.append(c)
+                c = cal.date(byAdding: .day, value: 1, to: c) ?? c.addingTimeInterval(86400)
+            }
         }
-        let keys = buckets.keys.sorted()
-        let sliced = unit == "month" ? Array(keys.suffix(16)) : Array(keys.suffix(20))
-        return sliced.map { k in
-            let v = buckets[k] ?? (0, 0)
-            return (k, v.0, v.1)
+        guard !edges.isEmpty else { return [] }
+
+        var out: [TlBucket] = []
+        for (i, start) in edges.enumerated() {
+            let end = i + 1 < edges.count ? edges[i + 1] : (cal.date(byAdding: unit == "month" ? .month : .day, value: 1, to: start) ?? start.addingTimeInterval(86400))
+            let label: String
+            if unit == "month" { label = Fmt.ym.string(from: start) }
+            else if unit == "week" { label = Fmt.md.string(from: start) }
+            else { label = Fmt.md.string(from: start) }
+            out.append(TlBucket(key: label, label: label, start: start, end: end))
         }
+
+        // 归桶
+        for (f, d) in dated {
+            var idx = edges.count - 1
+            for (i, e) in edges.enumerated() where d >= e {
+                idx = i
+            }
+            if d < edges[0] { idx = 0 }
+            guard idx < out.count else { continue }
+            out[idx].total += 1
+            out[idx].bytes += f.size
+            out[idx].kinds[f.kind, default: 0] += 1
+            out[idx].files.append(f)
+        }
+        // 只保留有数据的一段（前后各留 1 个空桶做呼吸）
+        var lo = 0, hi = out.count - 1
+        while lo < out.count && out[lo].total == 0 { lo += 1 }
+        while hi >= 0 && out[hi].total == 0 { hi -= 1 }
+        guard lo <= hi else { return out }
+        lo = max(0, lo - 1); hi = min(out.count - 1, hi + 1)
+        // 日视图最多展示最近 60 桶，避免挤成一片
+        if unit == "day", hi - lo > 59 { lo = hi - 59 }
+        return Array(out[lo...hi])
     }
 
     // MARK: - 持久化

@@ -88,8 +88,8 @@ final class OverviewPage: PageView {
         stack.addArrangedSubview(equalRow(row2))
 
         // 两列
-        let colA = vstack([compositionCard(), largestDirsCard()], spacing: 12, align: .width)
-        let colB = vstack([healthCard(), hubsCard(), largestFilesCard()], spacing: 12, align: .width)
+        let colA = vstack([compositionCard(), largestDirsCard(), recentCard(), spacer()], spacing: 12, align: .width)
+        let colB = vstack([healthCard(), hubsCard(), largestFilesCard(), spacer()], spacing: 12, align: .width)
         let two = hstack([colA, colB], spacing: 12, align: .top)
         two.distribution = .fillEqually
         stack.addArrangedSubview(two)
@@ -135,7 +135,15 @@ final class OverviewPage: PageView {
 
     private func largestDirsCard() -> NSView {
         let rows = FillStack(5)
-        let top = atlas.dirs.filter(\.isDir).sorted { $0.size > $1.size }.prefix(8)
+        // 排除根目录自身，否则「最大目录」永远是自己
+        var picked: [FNode] = []
+        for d in atlas.dirs.filter({ $0.isDir && $0.path != atlas.root }).sorted(by: { $0.size > $1.size }) {
+            // 父目录已经上榜时跳过子目录，避免 284 KB 的那一条重复出现
+            if picked.contains(where: { d.path.hasPrefix($0.path + "/") }) { continue }
+            picked.append(d)
+            if picked.count == 8 { break }
+        }
+        let top = picked
         for d in top {
             let row = HoverRow()
             let name = lbl(d.path, size: 10, color: Theme.ink2, mono: true)
@@ -235,6 +243,34 @@ final class OverviewPage: PageView {
         return CardView(title: "枢纽", trailing: "出+入度", content: rows)
     }
 
+    private func recentCard() -> NSView {
+        let rows = FillStack(4)
+        let recent = atlas.files
+            .filter { $0.mtime != nil }
+            .sorted { ($0.mtime ?? .distantPast) > ($1.mtime ?? .distantPast) }
+            .prefix(6)
+        for f in recent {
+            let row = HoverRow()
+            let dot = Dot(color: ExtColor.of(f), size: 5)
+            let name = lbl(f.name, size: 9.5, color: Theme.ink2, mono: true)
+            let when = lbl(Fmt.ago(f.mtime), size: 9, color: Theme.ink3, mono: true)
+            when.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
+            let h = hstack([dot, name, spacer(), when], spacing: 6)
+            h.translatesAutoresizingMaskIntoConstraints = false
+            row.addSubview(h)
+            NSLayoutConstraint.activate([
+                h.leadingAnchor.constraint(equalTo: row.leadingAnchor),
+                h.trailingAnchor.constraint(equalTo: row.trailingAnchor),
+                h.topAnchor.constraint(equalTo: row.topAnchor, constant: 1),
+                h.bottomAnchor.constraint(equalTo: row.bottomAnchor, constant: -1),
+            ])
+            row.onClick = { [weak self] in self?.atlas.selected = f.path }
+            rows.addArrangedSubview(row)
+            row.widthAnchor.constraint(equalTo: rows.widthAnchor).isActive = true
+        }
+        return CardView(title: "最近改动", trailing: "按修改时间", content: rows)
+    }
+
     private func largestFilesCard() -> NSView {
         let rows = FillStack(4)
         for f in atlas.stats.largest.prefix(8) {
@@ -314,6 +350,9 @@ final class TreePage: PageView, NSOutlineViewDataSource, NSOutlineViewDelegate {
     private var sortBtns: [String: FlatButton] = [:]
     private var depthLabel = lbl("", size: 9.5, color: Theme.ink3, mono: true)
     private var updating = false
+    private var cName: NSTableColumn!
+    private var cSize: NSTableColumn!
+    private var cDate: NSTableColumn!
 
     override init(atlas: Atlas) {
         super.init(atlas: atlas)
@@ -333,7 +372,7 @@ final class TreePage: PageView, NSOutlineViewDataSource, NSOutlineViewDelegate {
         bar.layer?.backgroundColor = Theme.paper.blended(withFraction: 0.5, of: .white)?.cgColor
 
         var items: [NSView] = []
-        for (key, title) in [("size", "体积"), ("name", "名称"), ("mtime", "时间")] {
+        for (key, title) in [("size", "按体积"), ("name", "按名称"), ("mtime", "按时间")] {
             let b = FlatButton(title, size: 11) { [weak self] in
                 guard let self else { return }
                 self.atlas.treeSort = key
@@ -354,6 +393,22 @@ final class TreePage: PageView, NSOutlineViewDataSource, NSOutlineViewDelegate {
         }
         items.append(expand2)
         items.append(collapse)
+        items.append(vhairline())
+        let copyTree = FlatButton("复制树", icon: "doc.on.doc", size: 10) { [weak self] in
+            guard let self else { return }
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(self.asciiTree(), forType: .string)
+            self.depthLabel.stringValue = "已复制 ASCII 树"
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) { [weak self] in
+                guard let self else { return }
+                self.depthLabel.stringValue = "\(self.outline.numberOfRows) 行"
+            }
+        }
+        let exportTree = FlatButton("导出 md", icon: "square.and.arrow.up", size: 10) { [weak self] in
+            self?.exportMarkdown()
+        }
+        items.append(copyTree)
+        items.append(exportTree)
         items.append(spacer())
         items.append(depthLabel)
         let s = hstack(items, spacing: 6)
@@ -378,26 +433,14 @@ final class TreePage: PageView, NSOutlineViewDataSource, NSOutlineViewDelegate {
         outline.allowsMultipleSelection = false
         outline.headerView = nil
 
-        let cName = NSTableColumn(identifier: .init("name"))
+        cName = NSTableColumn(identifier: .init("name"))
         cName.title = "名称"
-        cName.minWidth = 220
-        cName.width = 420
-        let cSize = NSTableColumn(identifier: .init("size"))
-        cSize.title = "大小"
-        cSize.width = 84
-        cSize.minWidth = 70
-        let cDate = NSTableColumn(identifier: .init("date"))
-        cDate.title = "修改"
-        cDate.width = 84
-        cDate.minWidth = 70
-        outline.addTableColumn(cName)
-        outline.addTableColumn(cSize)
-        outline.addTableColumn(cDate)
-        outline.outlineTableColumn = cName
-        outline.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
+        cName.minWidth = 200
+        cName.width = 900
         cName.resizingMask = .autoresizingMask
-        cSize.resizingMask = []
-        cDate.resizingMask = []
+        outline.addTableColumn(cName)
+        outline.outlineTableColumn = cName
+        outline.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
 
         scroll.translatesAutoresizingMaskIntoConstraints = false
         scroll.documentView = outline
@@ -421,6 +464,23 @@ final class TreePage: PageView, NSOutlineViewDataSource, NSOutlineViewDelegate {
         ])
     }
 
+    override func layout() {
+        super.layout()
+        fitColumns()
+    }
+
+    /// 让名称列吃满剩余宽度，数值列贴右
+    private func fitColumns() {
+        guard scroll.bounds.width > 200 else { return }
+        let avail = scroll.bounds.width - 15
+        var f = outline.frame
+        if abs(f.size.width - avail) > 0.5 {
+            f.size.width = avail
+            outline.frame = f
+        }
+        if abs(cName.width - avail) > 0.5 { cName.width = avail }
+    }
+
     override func reload() {
         guard !atlas.root.isEmpty else { return }
         cache.removeAll()
@@ -428,6 +488,7 @@ final class TreePage: PageView, NSOutlineViewDataSource, NSOutlineViewDelegate {
         expandLevels(2)
         for (k, b) in sortBtns { b.active = atlas.treeSort == k }
         depthLabel.stringValue = "\(outline.numberOfRows) 行"
+        DispatchQueue.main.async { [weak self] in self?.fitColumns() }
     }
 
     private func expandLevels(_ n: Int) {
@@ -440,6 +501,67 @@ final class TreePage: PageView, NSOutlineViewDataSource, NSOutlineViewDelegate {
             if let item = outline.item(atRow: r) { outline.expandItem(item) }
         }
         depthLabel.stringValue = "\(outline.numberOfRows) 行"
+    }
+
+    // MARK: 导出
+
+    private var exportRoot: String { atlas.filterPath ?? atlas.root }
+
+    /// ASCII 树（tree -L 风格）
+    private func asciiTree(maxDepth: Int = 6, maxPerDir: Int = 120) -> String {
+        let root = exportRoot
+        guard !root.isEmpty, let rn = atlas.node(root) else { return "" }
+        var out = "\(rn.name)/\n"
+        func walk(_ dir: String, _ prefix: String, _ depth: Int) {
+            guard depth < maxDepth else { return }
+            let kids = Array(atlas.children(of: dir).prefix(maxPerDir))
+            for (i, k) in kids.enumerated() {
+                let last = i == kids.count - 1
+                out += prefix + (last ? "└── " : "├── ") + (k.isDir ? k.name + "/" : k.name)
+                    + "  " + (k.isDir ? "\(k.count) 项" : Fmt.size(k.size)) + "\n"
+                if k.isDir { walk(k.path, prefix + (last ? "    " : "│   "), depth + 1) }
+            }
+        }
+        walk(root, "", 0)
+        return out
+    }
+
+    /// Markdown 嵌套列表
+    private func markdownTree(maxDepth: Int = 5, maxPerDir: Int = 80) -> String {
+        let root = exportRoot
+        guard !root.isEmpty, let rn = atlas.node(root) else { return "" }
+        var out = "# \(rn.name)\n\n> \(rn.count) 项 · \(Fmt.size(rn.size))\n\n"
+        func walk(_ dir: String, _ indent: Int, _ depth: Int) {
+            guard depth < maxDepth else { return }
+            let kids = Array(atlas.children(of: dir).prefix(maxPerDir))
+            let pad = String(repeating: "  ", count: indent)
+            for k in kids {
+                if k.isDir {
+                    out += pad + "- **\(k.name)/**  · \(k.count) 项 · \(Fmt.size(k.size))\n"
+                    walk(k.path, indent + 1, depth + 1)
+                } else {
+                    out += pad + "- \(k.name)  · \(Fmt.size(k.size))\n"
+                }
+            }
+        }
+        walk(root, 0, 0)
+        return out
+    }
+
+    private func exportMarkdown() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "\(P.base(exportRoot)).md"
+        panel.allowedContentTypes = [.init(filenameExtension: "md") ?? .plainText]
+        panel.canCreateDirectories = true
+        panel.begin { resp in
+            guard resp == .OK, let url = panel.url else { return }
+            try? self.markdownTree().write(to: url, atomically: true, encoding: .utf8)
+            self.depthLabel.stringValue = "已导出 \(url.lastPathComponent)"
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) { [weak self] in
+                guard let self else { return }
+                self.depthLabel.stringValue = "\(self.outline.numberOfRows) 行"
+            }
+        }
     }
 
     private func children(of item: TreeItem?) -> [TreeItem] {
@@ -470,62 +592,54 @@ final class TreePage: PageView, NSOutlineViewDataSource, NSOutlineViewDelegate {
     }
 
     func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
-        guard let t = item as? TreeItem, let col = tableColumn else { return nil }
+        guard let t = item as? TreeItem else { return nil }
         let n = t.node
         let cell = NSTableCellView()
 
-        switch col.identifier.rawValue {
-        case "size":
-            let s = n.isDir ? "\(n.count) 项" : Fmt.size(n.size)
-            let l = lbl(s, size: 9.5, color: Theme.ink3, mono: true)
-            l.alignment = .right
-            cell.addSubview(l)
-            l.translatesAutoresizingMaskIntoConstraints = false
-            NSLayoutConstraint.activate([
-                l.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -6),
-                l.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
-            ])
-        case "date":
-            let l = lbl(Fmt.date(n.mtime), size: 9, color: Theme.ink3, mono: true)
-            l.alignment = .right
-            cell.addSubview(l)
-            l.translatesAutoresizingMaskIntoConstraints = false
-            NSLayoutConstraint.activate([
-                l.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -6),
-                l.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
-            ])
-        default:
-            let icon = NSImageView()
-            icon.image = NSImage(systemSymbolName: n.isDir ? "folder" : "doc", accessibilityDescription: nil)
-            icon.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 9, weight: .regular)
-            icon.contentTintColor = n.isDir ? Theme.amber : ExtColor.of(n)
-            icon.translatesAutoresizingMaskIntoConstraints = false
-            icon.widthAnchor.constraint(equalToConstant: 13).isActive = true
+        let icon = NSImageView()
+        icon.image = NSImage(systemSymbolName: n.isDir ? "folder" : "doc", accessibilityDescription: nil)
+        icon.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 9.5, weight: .regular)
+        icon.contentTintColor = n.isDir ? Theme.amber : ExtColor.of(n)
+        icon.translatesAutoresizingMaskIntoConstraints = false
+        icon.widthAnchor.constraint(equalToConstant: 14).isActive = true
 
-            let text = NSMutableAttributedString(string: n.name, attributes: [
-                .font: Theme.sans(11.5, n.isDir ? .medium : .regular),
-                .foregroundColor: Theme.ink,
-            ])
-            if atlas.isInCycle(n.path) {
-                text.append(NSAttributedString(string: "  循环", attributes: [
-                    .font: Theme.sans(8.5, .medium), .foregroundColor: Theme.red,
-                ]))
-            } else if !n.isDir, (atlas.deg[n.path] ?? 0) >= max(6, (atlas.stats.hubs.first?.degree ?? 6) / 2) {
-                text.append(NSAttributedString(string: "  枢纽", attributes: [
-                    .font: Theme.sans(8.5, .medium), .foregroundColor: Theme.blue,
-                ]))
-            }
-            let l = NSTextField(labelWithAttributedString: text)
-            l.lineBreakMode = .byTruncatingTail
-            cell.textField = l
-            let h = hstack([icon, l, spacer()], spacing: 5)
-            cell.addSubview(h)
-            NSLayoutConstraint.activate([
-                h.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 1),
-                h.trailingAnchor.constraint(equalTo: cell.trailingAnchor),
-                h.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
-            ])
+        let text = NSMutableAttributedString(string: n.name, attributes: [
+            .font: Theme.sans(11.5, n.isDir ? .medium : .regular),
+            .foregroundColor: Theme.ink,
+        ])
+        if atlas.isInCycle(n.path) {
+            text.append(NSAttributedString(string: "  循环", attributes: [
+                .font: Theme.sans(8.5, .medium), .foregroundColor: Theme.red,
+            ]))
+        } else if !n.isDir, (atlas.deg[n.path] ?? 0) >= max(6, (atlas.stats.hubs.first?.degree ?? 6) / 2) {
+            text.append(NSAttributedString(string: "  枢纽", attributes: [
+                .font: Theme.sans(8.5, .medium), .foregroundColor: Theme.blue,
+            ]))
         }
+        let name = NSTextField(labelWithAttributedString: text)
+        name.lineBreakMode = .byTruncatingTail
+        name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        cell.textField = name
+
+        // 目录也给体积，项数跟在后面；只有一个数字太像「排序没生效」
+        let sizeText = n.isDir ? "\(Fmt.size(n.size)) · \(n.count) 项" : Fmt.size(n.size)
+        let size = lbl(sizeText, size: 9.5, color: Theme.ink3, mono: true)
+        size.alignment = .right
+        size.widthAnchor.constraint(equalToConstant: 104).isActive = true
+        size.setContentHuggingPriority(.required, for: .horizontal)
+
+        let date = lbl(Fmt.date(n.mtime), size: 9, color: Theme.ink3, mono: true)
+        date.alignment = .right
+        date.widthAnchor.constraint(equalToConstant: 78).isActive = true
+        date.setContentHuggingPriority(.required, for: .horizontal)
+
+        let h = hstack([icon, name, spacer(), size, date], spacing: 8)
+        cell.addSubview(h)
+        NSLayoutConstraint.activate([
+            h.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 1),
+            h.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -8),
+            h.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+        ])
         return cell
     }
 

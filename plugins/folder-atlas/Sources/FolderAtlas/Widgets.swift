@@ -364,3 +364,80 @@ func emptyHint(_ text: String, size: CGFloat = 10.5) -> NSTextField {
     t.alignment = .center
     return t
 }
+
+// MARK: - 轻量 Markdown 渲染（报告页用，只覆盖本应用自己产出的语法）
+
+enum Markdown {
+
+    private static func para(_ before: CGFloat = 0, _ after: CGFloat = 5,
+                             indent: CGFloat = 0, first: CGFloat = 0,
+                             line: CGFloat = 3.2) -> NSParagraphStyle {
+        let p = NSMutableParagraphStyle()
+        p.paragraphSpacingBefore = before
+        p.paragraphSpacing = after
+        p.lineSpacing = line
+        p.headIndent = indent
+        p.firstLineHeadIndent = first
+        return p
+    }
+
+    static func render(_ md: String) -> NSAttributedString {
+        let out = NSMutableAttributedString()
+        for raw in md.components(separatedBy: "\n") {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.isEmpty {
+                out.append(NSAttributedString(string: "\n", attributes: [
+                    .font: Theme.sans(5), .paragraphStyle: para(0, 0),
+                ]))
+                continue
+            }
+            if line.hasPrefix("# ") {
+                append(out, String(line.dropFirst(2)), font: Theme.sans(20, .semibold),
+                       color: Theme.ink, style: para(0, 10))
+            } else if line.hasPrefix("## ") {
+                append(out, String(line.dropFirst(3)), font: Theme.sans(13, .semibold),
+                       color: Theme.ink, style: para(16, 6))
+            } else if line.hasPrefix("### ") {
+                append(out, String(line.dropFirst(4)), font: Theme.sans(11.5, .medium),
+                       color: Theme.ink, style: para(10, 4))
+            } else if line == "---" {
+                append(out, "—" , font: Theme.sans(9), color: Theme.line, style: para(10, 8))
+            } else if line.hasPrefix("- ") {
+                let body = String(line.dropFirst(2))
+                out.append(NSAttributedString(string: "·  ", attributes: [
+                    .font: Theme.sans(11, .medium), .foregroundColor: Theme.ink3,
+                    .paragraphStyle: para(1, 3, indent: 16, first: 2),
+                ]))
+                append(out, body, font: Theme.sans(10.5), color: Theme.ink2,
+                       style: para(1, 3, indent: 16, first: 2))
+            } else {
+                append(out, line, font: Theme.sans(10.5), color: Theme.ink2, style: para(0, 5))
+            }
+        }
+        return out
+    }
+
+    /// 单行内容：把 `code` 片段换成等宽 + 浅底
+    private static func append(_ out: NSMutableAttributedString, _ text: String,
+                              font: NSFont, color: NSColor, style: NSParagraphStyle) {
+        var buffer = ""
+        var inCode = false
+        func flush() {
+            guard !buffer.isEmpty else { return }
+            out.append(NSAttributedString(string: buffer, attributes: [
+                .font: inCode ? Theme.mono(font.pointSize - 1) : font,
+                .foregroundColor: inCode ? Theme.teal : color,
+                .backgroundColor: inCode ? Theme.lineSoft : NSColor.clear,
+                .paragraphStyle: style,
+            ]))
+            buffer = ""
+        }
+        for ch in text {
+            if ch == "`" { flush(); inCode.toggle() } else { buffer.append(ch) }
+        }
+        flush()
+        out.append(NSAttributedString(string: "\n", attributes: [
+            .font: font, .foregroundColor: color, .paragraphStyle: style,
+        ]))
+    }
+}

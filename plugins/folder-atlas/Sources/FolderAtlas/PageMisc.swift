@@ -3,8 +3,18 @@ import UniformTypeIdentifiers
 
 // MARK: - 时间线
 
+/// 堆叠柱状图：按月/周/日分桶，按文件类型堆叠，支持悬停与回放
 final class TimelineChart: NSView {
-    var data: [(String, Int, Int)] = [] { didSet { needsDisplay = true } }
+    var buckets: [TlBucket] = [] { didSet { needsDisplay = true } }
+    /// 0…1，回放时逐段显示
+    var progress: CGFloat = 1 { didSet { needsDisplay = true } }
+    var hoverIndex: Int? { didSet { needsDisplay = true } }
+    var onClick: ((Int) -> Void)?
+    var onHover: ((Int?) -> Void)?
+
+    private let axisW: CGFloat = 40
+    private let topPad: CGFloat = 14
+    private let bottomPad: CGFloat = 24
 
     override var isFlipped: Bool { true }
 
@@ -17,50 +27,180 @@ final class TimelineChart: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    // MARK: 布局
+
+    private var plot: NSRect {
+        NSRect(x: axisW, y: topPad,
+               width: max(10, bounds.width - axisW - 10),
+               height: max(10, bounds.height - topPad - bottomPad))
+    }
+
+    private func slotWidth() -> CGFloat {
+        plot.width / CGFloat(max(1, buckets.count))
+    }
+
+    private func barWidth() -> CGFloat {
+        min(72, max(4, slotWidth() * 0.54))
+    }
+
+    private func barRect(_ i: Int) -> NSRect {
+        let slot = slotWidth()
+        let w = barWidth()
+        return NSRect(x: plot.minX + CGFloat(i) * slot + (slot - w) / 2,
+                      y: plot.minY, width: w, height: plot.height)
+    }
+
+    private var maxValue: Int { max(1, buckets.map(\.total).max() ?? 1) }
+
+    // MARK: 绘制
+
     override func draw(_ dirtyRect: NSRect) {
-        Theme.paper.setFill(); bounds.fill()
-        guard !data.isEmpty else {
+        Theme.paper.setFill()
+        bounds.fill()
+
+        guard !buckets.isEmpty else {
             NSAttributedString(string: "没有可用的修改时间", attributes: [
                 .font: Theme.sans(11), .foregroundColor: Theme.ink3,
-            ]).draw(at: NSPoint(x: 8, y: 8))
+            ]).draw(at: NSPoint(x: 14, y: 14))
             return
         }
-        let baseY = bounds.height - 22
-        let chartH = max(20, bounds.height - 42)
-        // 基准线
-        for frac in [0.0, 0.5, 1.0] {
-            let p = NSBezierPath()
-            let y = baseY - chartH * frac
-            p.move(to: NSPoint(x: 0, y: y))
-            p.line(to: NSPoint(x: bounds.width, y: y))
-            Theme.lineSoft.setStroke()
-            p.lineWidth = 0.8
-            p.stroke()
-        }
-        let n = max(1, data.count)
-        let slot = bounds.width / CGFloat(n)
-        let barW = max(3, slot * 0.62)
-        let maxCount = max(1, data.map(\.1).max() ?? 1)
 
-        for (i, item) in data.enumerated() {
-            let h = chartH * CGFloat(item.1) / CGFloat(maxCount)
-            let x = CGFloat(i) * slot + (slot - barW) / 2
-            let r = NSRect(x: x, y: baseY - h, width: barW, height: h)
-            let color = i == data.count - 1 ? Theme.amber : Theme.blue.withAlphaComponent(0.55)
-            color.setFill()
-            NSBezierPath(roundedRect: r, xRadius: 2, yRadius: 2).fill()
+        let p = plot
+        let maxV = maxValue
+        let steps = 3
+        let labelFont = Theme.mono(8)
+        let gridColor = Theme.lineSoft
 
-            if data.count <= 20 || i % 2 == 0 {
-                NSAttributedString(string: item.0, attributes: [
-                    .font: Theme.mono(7.5), .foregroundColor: Theme.ink3,
-                ]).draw(at: NSPoint(x: x + barW / 2 - 14, y: baseY + 4))
+        // Y 轴刻度与网格
+        for k in 0...steps {
+            let frac = CGFloat(k) / CGFloat(steps)
+            let y = p.maxY - p.height * frac
+            let path = NSBezierPath()
+            path.move(to: NSPoint(x: p.minX, y: y))
+            path.line(to: NSPoint(x: p.maxX, y: y))
+            (k == 0 ? Theme.line : gridColor).setStroke()
+            path.lineWidth = k == 0 ? 1 : 0.7
+            if k > 0 { path.setLineDash([2, 3], count: 2, phase: 0) }
+            path.stroke()
+            let v = Int((Double(maxV) * Double(k) / Double(steps)).rounded())
+            let t = NSAttributedString(string: "\(v)", attributes: [
+                .font: labelFont, .foregroundColor: Theme.ink3,
+            ])
+            let sz = t.size()
+            t.draw(at: NSPoint(x: p.minX - sz.width - 6, y: y - sz.height / 2))
+        }
+
+        // 柱子
+        let shown = Int((CGFloat(buckets.count) * progress).rounded(.up))
+        var labelRects: [NSRect] = []
+        for (i, b) in buckets.enumerated() where i < shown {
+            let r = barRect(i)
+            let totalH = p.height * CGFloat(b.total) / CGFloat(maxV)
+            guard totalH > 0.2 else { continue }
+
+            var y = p.maxY
+            let kinds = FileKind.allCases.filter { (b.kinds[$0] ?? 0) > 0 }
+            for kd in kinds {
+                let c = b.kinds[kd] ?? 0
+                let h = totalH * CGFloat(c) / CGFloat(max(1, b.total))
+                let seg = NSRect(x: r.minX, y: y - h + 0.5, width: r.width, height: max(0.6, h - 1))
+                var col = kd.color
+                if hoverIndex != nil && hoverIndex != i {
+                    col = col.withAlphaComponent(0.35)
+                }
+                col.setFill()
+                // 顶部一段带圆角，其余方角
+                let path = NSBezierPath(roundedRect: seg, xRadius: min(2, seg.width / 2), yRadius: min(2, seg.width / 2))
+                path.fill()
+                y -= h
             }
-            if data.count <= 12 {
-                NSAttributedString(string: "\(item.1)", attributes: [
-                    .font: Theme.mono(8), .foregroundColor: Theme.ink2,
-                ]).draw(at: NSPoint(x: x + barW / 2 - 5, y: baseY - h - 12))
+
+            if hoverIndex == i {
+                Theme.ink.withAlphaComponent(0.55).setStroke()
+                let path = NSBezierPath(roundedRect: r.insetBy(dx: -2, dy: 0), xRadius: 3, yRadius: 3)
+                path.lineWidth = 1
+                path.stroke()
+            }
+
+            // 顶部数值（空间够时）
+            if slotWidth() > 22, b.total > 0 {
+                let t = NSAttributedString(string: "\(b.total)", attributes: [
+                    .font: Theme.mono(8, .medium),
+                    .foregroundColor: hoverIndex == i ? Theme.ink : Theme.ink3,
+                ])
+                let sz = t.size()
+                t.draw(at: NSPoint(x: r.midX - sz.width / 2, y: p.maxY - totalH - sz.height - 1))
+            }
+
+            // X 轴标签：按空间稀疏显示，末端与首个必显示
+            labelRects.append(r)
+            let every = max(1, Int(ceil(34 / max(1, slotWidth()))))
+            let show = i == 0 || i == buckets.count - 1 || i % every == 0
+            if show {
+                let t = NSAttributedString(string: b.label, attributes: [
+                    .font: labelFont, .foregroundColor: hoverIndex == i ? Theme.ink : Theme.ink3,
+                ])
+                let sz = t.size()
+                let x = min(max(2, r.midX - sz.width / 2), bounds.width - sz.width - 2)
+                t.draw(at: NSPoint(x: x, y: p.maxY + 6))
             }
         }
+
+        // 悬停信息条
+        if let i = hoverIndex, i >= 0, i < buckets.count {
+            let b = buckets[i]
+            let r = barRect(i)
+            let text = "\(b.label) · \(b.total) 个文件 · \(Fmt.size(b.bytes))"
+            let attr = NSAttributedString(string: text, attributes: [
+                .font: Theme.sans(9.5, .medium), .foregroundColor: NSColor.white,
+            ])
+            let sz = attr.size()
+            let w = sz.width + 14, h: CGFloat = 19
+            var x = r.midX - w / 2
+            x = min(max(p.minX, x), p.maxX - w)
+            let box = NSRect(x: x, y: max(2, p.minY - h - 2), width: w, height: h)
+            Theme.ink.withAlphaComponent(0.88).setFill()
+            NSBezierPath(roundedRect: box, xRadius: 4, yRadius: 4).fill()
+            attr.draw(at: NSPoint(x: box.minX + 7, y: box.minY + 3))
+        }
+    }
+
+    // MARK: 交互
+
+    private func index(at point: NSPoint) -> Int? {
+        guard !buckets.isEmpty else { return nil }
+        let p = plot
+        guard point.x >= p.minX, point.x <= p.maxX else { return nil }
+        let slot = slotWidth()
+        let i = Int((point.x - p.minX) / slot)
+        return (i >= 0 && i < buckets.count) ? i : nil
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for t in trackingAreas { removeTrackingArea(t) }
+        addTrackingArea(NSTrackingArea(rect: bounds,
+                                       options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                                       owner: self, userInfo: nil))
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        let p = convert(event.locationInWindow, from: nil)
+        let i = index(at: p)
+        if i != hoverIndex {
+            hoverIndex = i
+            onHover?(i)
+        }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        hoverIndex = nil
+        onHover?(nil)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let p = convert(event.locationInWindow, from: nil)
+        if let i = index(at: p), i < buckets.count { onClick?(i) }
     }
 }
 
@@ -68,9 +208,14 @@ final class TimelinePage: PageView, NSTableViewDataSource, NSTableViewDelegate {
 
     private let chart = TimelineChart()
     private let table = NSTableView()
-    private let monthBtn = FlatButton("按月", size: 10)
-    private let dayBtn = FlatButton("按日", size: 10)
+    private let monthBtn = FlatButton("月", size: 10)
+    private let weekBtn = FlatButton("周", size: 10)
+    private let dayBtn = FlatButton("日", size: 10)
+    private let playBtn = FlatButton("回放", icon: "play.fill", size: 10)
+    private let note = lbl("", size: 9.5, color: Theme.ink3, mono: true)
     private var files: [FNode] = []
+    private var pick: Int?
+    private var playTimer: Timer?
 
     override init(atlas: Atlas) {
         super.init(atlas: atlas)
@@ -80,24 +225,38 @@ final class TimelinePage: PageView, NSTableViewDataSource, NSTableViewDelegate {
         reload()
     }
 
+    deinit { playTimer?.invalidate() }
+
     required init?(coder: NSCoder) { fatalError() }
 
     private func build() {
-        monthBtn.onClick = { [weak self] in
-            self?.atlas.tlUnit = "month"
-            self?.reload()
+        monthBtn.onClick = { [weak self] in self?.setUnit("month") }
+        weekBtn.onClick = { [weak self] in self?.setUnit("week") }
+        dayBtn.onClick = { [weak self] in self?.setUnit("day") }
+        playBtn.onClick = { [weak self] in self?.play() }
+
+        chart.onHover = { [weak self] i in
+            guard let self else { return }
+            if let i, i < self.atlas.timelineBuckets(unit: self.atlas.tlUnit).count {
+                let b = self.atlas.timelineBuckets(unit: self.atlas.tlUnit)[i]
+                self.note.stringValue = "\(b.label) · \(b.total) 个 · \(Fmt.size(b.bytes))"
+            } else if self.pick == nil {
+                self.note.stringValue = ""
+            }
         }
-        dayBtn.onClick = { [weak self] in
-            self?.atlas.tlUnit = "day"
-            self?.reload()
+        chart.onClick = { [weak self] i in
+            guard let self else { return }
+            let list = self.atlas.timelineBuckets(unit: self.atlas.tlUnit)
+            guard i < list.count else { return }
+            self.pick = (self.pick == i) ? nil : i
+            self.applyFilter()
         }
 
         let bar = NSView()
         bar.translatesAutoresizingMaskIntoConstraints = false
         bar.wantsLayer = true
         bar.layer?.backgroundColor = Theme.paper.blended(withFraction: 0.5, of: .white)?.cgColor
-        let note = lbl("修改时间分布", size: 10, color: Theme.ink3)
-        let hs = hstack([monthBtn, dayBtn, vhairline(), note, spacer()], spacing: 6)
+        let hs = hstack([monthBtn, weekBtn, dayBtn, vhairline(), playBtn, note, spacer()], spacing: 6)
         bar.addSubview(hs)
         NSLayoutConstraint.activate([
             hs.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 12),
@@ -113,8 +272,10 @@ final class TimelinePage: PageView, NSTableViewDataSource, NSTableViewDelegate {
         table.style = .plain
         table.backgroundColor = Theme.paper
         table.selectionHighlightStyle = .regular
+        table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
         let c1 = NSTableColumn(identifier: .init("main"))
         c1.width = 600
+        c1.resizingMask = .autoresizingMask
         table.addTableColumn(c1)
 
         let sc = NSScrollView()
@@ -135,25 +296,66 @@ final class TimelinePage: PageView, NSTableViewDataSource, NSTableViewDelegate {
             bar.trailingAnchor.constraint(equalTo: trailingAnchor),
             bar.topAnchor.constraint(equalTo: topAnchor),
 
-            chart.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
+            chart.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
             chart.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
-            chart.topAnchor.constraint(equalTo: bar.bottomAnchor, constant: 12),
-            chart.heightAnchor.constraint(equalToConstant: 200),
+            chart.topAnchor.constraint(equalTo: bar.bottomAnchor, constant: 10),
+            chart.heightAnchor.constraint(equalToConstant: 208),
 
             sc.leadingAnchor.constraint(equalTo: leadingAnchor),
             sc.trailingAnchor.constraint(equalTo: trailingAnchor),
-            sc.topAnchor.constraint(equalTo: chart.bottomAnchor, constant: 12),
+            sc.topAnchor.constraint(equalTo: chart.bottomAnchor, constant: 10),
             sc.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
     }
 
+    private func setUnit(_ u: String) {
+        atlas.tlUnit = u
+        pick = nil
+        reload()
+    }
+
+    private func play() {
+        playTimer?.invalidate()
+        chart.progress = 0
+        var step = 0
+        let total = max(1, atlas.timelineBuckets(unit: atlas.tlUnit).count)
+        let t = Timer(timeInterval: 0.055, repeats: true) { [weak self] timer in
+            guard let self else { timer.invalidate(); return }
+            step += 1
+            self.chart.progress = min(1, CGFloat(step) / CGFloat(total))
+            if step >= total {
+                timer.invalidate()
+                self.chart.progress = 1
+            }
+        }
+        RunLoop.main.add(t, forMode: .common)
+        playTimer = t
+    }
+
     override func reload() {
         monthBtn.active = atlas.tlUnit == "month"
+        weekBtn.active = atlas.tlUnit == "week"
         dayBtn.active = atlas.tlUnit == "day"
-        chart.data = atlas.timeline(unit: atlas.tlUnit)
-        files = Array(atlas.files.sorted { ($0.mtime ?? .distantPast) > ($1.mtime ?? .distantPast) }.prefix(160))
+        chart.progress = 1
+        chart.buckets = atlas.timelineBuckets(unit: atlas.tlUnit)
+        pick = nil
+        applyFilter()
+    }
+
+    private func applyFilter() {
+        let all = atlas.files.sorted { ($0.mtime ?? .distantPast) > ($1.mtime ?? .distantPast) }
+        if let i = pick, i < chart.buckets.count {
+            let b = chart.buckets[i]
+            files = b.files.sorted { ($0.mtime ?? .distantPast) > ($1.mtime ?? .distantPast) }
+            note.stringValue = "\(b.label) · \(b.total) 个 · \(Fmt.size(b.bytes))"
+        } else {
+            files = Array(all.prefix(300))
+            note.stringValue = ""
+        }
         table.reloadData()
     }
+
+    override func selectionChanged() {}
 
     func numberOfRows(in tableView: NSTableView) -> Int { files.count }
 
@@ -165,6 +367,7 @@ final class TimelinePage: PageView, NSTableViewDataSource, NSTableViewDelegate {
         date.widthAnchor.constraint(equalToConstant: 76).isActive = true
         let dot = Dot(color: ExtColor.of(f), size: 4)
         let path = lbl(f.path, size: 9.5, color: Theme.ink2, mono: true)
+        path.lineBreakMode = .byTruncatingMiddle
         let size = lbl(Fmt.size(f.size), size: 9, color: Theme.ink3, mono: true)
         size.widthAnchor.constraint(equalToConstant: 56).isActive = true
         size.alignment = .right
@@ -256,30 +459,42 @@ final class ComparePage: PageView {
 
     @objc private func changed() { rebuild() }
 
+    /// 实时状态，作为 B 侧的「当前」，只有一个快照时也能对比
+    private var currentSnap: Snapshot {
+        Snapshot(root: atlas.root, label: "当前（实时）", date: Date(),
+                 files: atlas.stats.fileCount, dirs: atlas.stats.dirCount,
+                 bytes: atlas.stats.totalBytes, edges: atlas.stats.extracted,
+                 cycles: atlas.sccs.count)
+    }
+
+    // 只比同一个根目录的快照，别拿另一个项目的基线来充数
+    private var options: [Snapshot] {
+        atlas.snapshots.filter { $0.root == atlas.root } + [currentSnap]
+    }
+
     override func reload() {
-        let snaps = atlas.snapshots
+        let list = options
         aPopup.removeAllItems()
         bPopup.removeAllItems()
-        for s in snaps {
-            let t = "\(s.label) · \(Fmt.date(s.date))"
+        for s in list {
+            let t = s.label == "当前（实时）" ? s.label : "\(s.label) · \(Fmt.date(s.date))"
             aPopup.addItem(withTitle: t)
             bPopup.addItem(withTitle: t)
         }
-        if snaps.count >= 2 {
-            aPopup.selectItem(at: snaps.count - 2)
-            bPopup.selectItem(at: snaps.count - 1)
-        }
+        aPopup.selectItem(at: 0)
+        bPopup.selectItem(at: max(0, list.count - 1))
         rebuild()
     }
 
     private func rebuild() {
         for v in body.arrangedSubviews { body.removeArrangedSubview(v); v.removeFromSuperview() }
         let snaps = atlas.snapshots
+        let list = options
 
-        if snaps.count < 2 {
+        if snaps.isEmpty || list.count < 2 {
             let box = FillStack(8)
-            box.addArrangedSubview(lblWrap("至少需要两个快照才能对比。", size: 11, color: Theme.ink2))
-            box.addArrangedSubview(lblWrap("每次改动目录后点「快照」，就能看到文件数、体积、引用、环的变化。",
+            box.addArrangedSubview(lblWrap("还没有可对比的快照。", size: 11, color: Theme.ink2))
+            box.addArrangedSubview(lblWrap("打开目录时会自动记一张基线；之后每次改动点「拍快照」，就能看到文件数、体积、引用、环的变化。",
                                            size: 10, color: Theme.ink3))
             let b = FlatButton("现在拍一张", size: 11) { [weak self] in
                 self?.atlas.addSnapshot()
@@ -290,12 +505,15 @@ final class ComparePage: PageView {
             return
         }
 
-        let ai = max(0, aPopup.indexOfSelectedItem)
-        let bi = max(0, bPopup.indexOfSelectedItem)
-        let a = snaps[min(ai, snaps.count - 1)]
-        let b = snaps[min(bi, snaps.count - 1)]
+        // 弹窗有可能在条目还没刷完时被选中（index 为 -1），这里兜一下默认值
+        let pa = aPopup.indexOfSelectedItem
+        let pb = bPopup.indexOfSelectedItem
+        let ai = pa >= 0 ? min(pa, list.count - 1) : 0
+        let bi = pb >= 0 ? min(pb, list.count - 1) : list.count - 1
+        let a = list[ai]
+        let b = list[bi]
 
-        let cols = hstack([snapCard(a, "A · 基线"), snapCard(b, "B · 当前")], spacing: 8, align: .top)
+        let cols = hstack([snapCard(a, "A · \(a.label)"), snapCard(b, "B · \(b.label)")], spacing: 8, align: .top)
         cols.distribution = .fillEqually
         body.addArrangedSubview(cols)
 
@@ -325,16 +543,23 @@ final class ComparePage: PageView {
 
         body.addArrangedSubview(CardView(title: "差异", trailing: "\(a.label) → \(b.label)", content: diff))
 
-        let list = FillStack(0)
-        for s in snaps.reversed() {
+        let snapList = FillStack(0)
+        let mine = snaps.filter { $0.root == atlas.root }
+        for s in mine.reversed() {
             let l = lbl(s.label, size: 10.5, weight: .medium, color: Theme.ink2)
             let d = lbl(Fmt.date(s.date), size: 9, color: Theme.ink3, mono: true)
             let info = lbl("\(s.files) 文件 · \(Fmt.size(s.bytes))", size: 9, color: Theme.ink3, mono: true)
             let h = hstack([l, d, spacer(), info], spacing: 8)
             h.edgeInsets = NSEdgeInsets(top: 4, left: 11, bottom: 4, right: 11)
-            list.addArrangedSubview(h)
+            snapList.addArrangedSubview(h)
         }
-        body.addArrangedSubview(CardView(title: "全部快照", trailing: "\(snaps.count) 条", content: list))
+        body.addArrangedSubview(CardView(title: "全部快照", trailing: "\(mine.count) 条", content: snapList))
+
+        let hint = lbl("基线在打开目录时自动记录；改动文件后重新扫描并点「拍快照」，差异会立刻反映出来。",
+                       size: 9.5, color: Theme.ink3)
+        hint.lineBreakMode = .byWordWrapping
+        hint.maximumNumberOfLines = 2
+        body.addArrangedSubview(hint)
     }
 
     private func snapCard(_ s: Snapshot, _ title: String) -> NSView {
@@ -359,6 +584,7 @@ final class ComparePage: PageView {
 final class ReportPage: PageView {
 
     private var textRef: NSTextView?
+    private var raw = ""
     private let copyBtn = FlatButton("复制", icon: "doc.on.doc", size: 10)
 
     override init(atlas: Atlas) {
@@ -380,7 +606,7 @@ final class ReportPage: PageView {
         copyBtn.onClick = { [weak self] in
             guard let self else { return }
             NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(self.textRef?.string ?? "", forType: .string)
+            NSPasteboard.general.setString(self.raw, forType: .string)
             self.copyBtn.attributedTitle = NSAttributedString(string: "已复制", attributes: [
                 .font: Theme.sans(10), .foregroundColor: Theme.green,
             ])
@@ -388,7 +614,7 @@ final class ReportPage: PageView {
         let export = FlatButton("导出", icon: "square.and.arrow.up", size: 10) { [weak self] in
             self?.export()
         }
-        let hs = hstack([lbl("Markdown", size: 9.5, color: Theme.ink3, mono: true), spacer(), copyBtn, export], spacing: 6)
+        let hs = hstack([lbl("审计报告 · Markdown", size: 9.5, color: Theme.ink3, mono: true), spacer(), copyBtn, export], spacing: 6)
         bar.addSubview(hs)
         NSLayoutConstraint.activate([
             hs.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 12),
@@ -407,7 +633,7 @@ final class ReportPage: PageView {
 
         let tv = NSTextView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
         tv.isEditable = false
-        tv.isRichText = false
+        tv.isRichText = true
         tv.drawsBackground = true
         tv.backgroundColor = Theme.paper
         tv.textColor = Theme.ink2
@@ -446,7 +672,8 @@ final class ReportPage: PageView {
         copyBtn.attributedTitle = NSAttributedString(string: "复制", attributes: [
             .font: Theme.sans(10), .foregroundColor: Theme.ink2,
         ])
-        textRef?.string = report()
+        raw = report()
+        textRef?.textStorage?.setAttributedString(Markdown.render(raw))
     }
 
     private func report() -> String {

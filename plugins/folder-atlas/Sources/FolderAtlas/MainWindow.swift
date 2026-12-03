@@ -504,6 +504,31 @@ final class InspectorView: NSView {
         path.lineBreakMode = .byTruncatingMiddle
         body.addArrangedSubview(path)
 
+        // 操作行：复制路径 / 在图里定位 / 记为项目
+        let acts = NSStackView()
+        acts.orientation = .horizontal
+        acts.spacing = 5
+        let copyBtn = FlatButton("复制路径", icon: "doc.on.doc", size: 9) { [weak self] in
+            guard let self else { return }
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(n.path, forType: .string)
+            self.flash("已复制 \(P.base(n.path))")
+        }
+        let locateBtn = FlatButton("在图里", icon: "point.3.connected.trianglepath.dotted", size: 9) { [weak self] in
+            guard let self else { return }
+            self.atlas.view = .graph
+        }
+        acts.addArrangedSubview(copyBtn)
+        acts.addArrangedSubview(locateBtn)
+        if n.isDir {
+            let projBtn = FlatButton("记为项目", icon: "square.stack", size: 9) { [weak self] in
+                guard let self else { return }
+                ProjectSheet.present(in: self.window, atlas: self.atlas, defaultPath: n.path)
+            }
+            acts.addArrangedSubview(projBtn)
+        }
+        body.addArrangedSubview(acts)
+
         let tags = NSStackView()
         tags.orientation = .horizontal
         tags.spacing = 4
@@ -546,6 +571,18 @@ final class InspectorView: NSView {
                 body.addArrangedSubview(linkRow(p, "←"))
             }
         }
+    }
+
+    private var flashTimer: Timer?
+
+    private func flash(_ msg: String) {
+        flashTimer?.invalidate()
+        title.stringValue = msg
+        let t = Timer(timeInterval: 1.6, repeats: false) { [weak self] _ in
+            self?.title.stringValue = "检视"
+        }
+        RunLoop.main.add(t, forMode: .common)
+        flashTimer = t
     }
 
     private func linkRow(_ p: String, _ arrow: String) -> NSView {
@@ -659,10 +696,10 @@ extension Atlas {
 // MARK: - 新建项目卡
 
 enum ProjectSheet {
-    static func present(in window: NSWindow?, atlas: Atlas) {
+    static func present(in window: NSWindow?, atlas: Atlas, defaultPath: String? = nil) {
         let nameField = NSTextField(string: "")
         nameField.placeholderString = "例如 结算模块"
-        let pathField = NSTextField(string: atlas.filterPath ?? "")
+        let pathField = NSTextField(string: defaultPath ?? atlas.filterPath ?? "")
         pathField.placeholderString = "例如 services/billing"
         let noteField = NSTextField(string: "")
         noteField.placeholderString = "可选"

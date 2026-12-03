@@ -50,6 +50,19 @@ struct FEdge: Hashable {
     let inferred: Bool
 }
 
+/// 时间线的一个区间（月 / 周 / 日），空区间也会保留，柱子才连续
+struct TlBucket: Identifiable {
+    let key: String
+    let label: String
+    let start: Date
+    let end: Date
+    var total = 0
+    var bytes = 0
+    var kinds: [FileKind: Int] = [:]
+    var files: [FNode] = []
+    var id: String { key + "|" + start.timeIntervalSince1970.description }
+}
+
 struct Community {
     let id: Int
     let paths: [String]
@@ -186,6 +199,17 @@ enum Fmt {
     }()
 
     static func date(_ d: Date?) -> String { d.map { ymd.string(from: $0) } ?? "—" }
+
+    /// 相对时间，卡片里比完整日期好读
+    static func ago(_ d: Date?) -> String {
+        guard let d else { return "—" }
+        let s = -d.timeIntervalSinceNow
+        if s < 60 { return "刚刚" }
+        if s < 3600 { return "\(Int(s / 60)) 分钟前" }
+        if s < 86400 { return "\(Int(s / 3600)) 小时前" }
+        if s < 86400 * 7 { return "\(Int(s / 86400)) 天前" }
+        return ymd.string(from: d)
+    }
     static func month(_ d: Date) -> String { ym.string(from: d) }
 }
 

@@ -46,7 +46,8 @@ final class GraphEngine {
 
     // MARK: 构型
 
-    func configure(atlas: Atlas, mode: GraphMode, showInferred: Bool, hideIsolated: Bool) {
+    func configure(atlas: Atlas, mode: GraphMode, showInferred: Bool, hideIsolated: Bool,
+                   focus: String? = nil, hops: Int = 0) {
         self.mode = mode
         let old = Dictionary(uniqueKeysWithValues: nodes.map { ($0.id, $0) })
         nodes.removeAll(); links.removeAll()
@@ -54,6 +55,35 @@ final class GraphEngine {
         if mode == .file {
             var visible = atlas.files
             if let f = atlas.filterPath { visible = visible.filter { P.isIn($0.path, f) } }
+            // 局部模式：只保留以 focus 为中心 hops 跳内的子图
+            // 局部模式：只保留以 focus 为中心 hops 跳内的子图
+            // focus 可能是绝对路径（外部传参）或相对路径（界面点击），这里统一对齐到扫描结果
+            var focusPath = focus
+            if let fo = focusPath, !atlas.files.contains(where: { $0.path == fo }) {
+                focusPath = atlas.files.first { fo.hasSuffix("/" + $0.path) }?.path
+                    ?? atlas.files.first { $0.path == (fo as NSString).lastPathComponent }?.path
+                    ?? fo
+            }
+            if let focus = focusPath, hops > 0 {
+                var keep: Set<String> = [focus]
+                var frontier: [String] = [focus]
+                for _ in 0..<hops {
+                    var next: [String] = []
+                    for e in atlas.edges {
+                        if keep.contains(e.s), !keep.contains(e.t) {
+                            keep.insert(e.t); next.append(e.t)
+                        }
+                        if keep.contains(e.t), !keep.contains(e.s) {
+                            keep.insert(e.s); next.append(e.s)
+                        }
+                    }
+                    frontier = next
+                    if frontier.isEmpty { break }
+                }
+                let narrowed = visible.filter { keep.contains($0.path) }
+                // 兜底：过滤后如果什么都不剩，就退回全量，别给一张空画布
+                if !narrowed.isEmpty { visible = narrowed }
+            }
             if hideIsolated {
                 visible = visible.filter { (atlas.deg[$0.path] ?? 0) > 0 || atlas.selected == $0.path }
             }
@@ -149,7 +179,7 @@ final class GraphEngine {
         didEarlyFit = false
         zoom = 1
         pan = .zero
-        start()
+        relax()
     }
 
     func applyColors(atlas: Atlas, mode: String) {
@@ -179,14 +209,32 @@ final class GraphEngine {
 
     // MARK: 物理
 
-    func start() {
-        timer?.invalidate()
+    func start() { relax() }
+
+    /// 一次性把布局算完：同步收敛 + 归一化，切页/切局部时不会先挤成一团再慢慢散开
+    private func relax() {
+        timer?.invalidate(); timer = nil
         guard !nodes.isEmpty else { settled = true; onTick?(); return }
-        let t = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
-            self?.tick()
+        if size.width < 20 || size.height < 20 {
+            size = CGSize(width: 760, height: 600)
         }
-        RunLoop.main.add(t, forMode: .common)
-        timer = t
+        let n = nodes.count
+        let steps = n <= 240 ? 420 : (n <= 700 ? 260 : (n <= 1400 ? 170 : 110))
+        var count = 0
+        while alpha > 0.012 && count < steps {
+            step(); step(); step()
+            alpha *= 0.958
+            count += 1
+        }
+        alpha = 0
+        settled = true
+        fit()
+        if ProcessInfo.processInfo.arguments.contains("--dump") {
+            print("[relax] n=\(n) steps=\(count) settled=\(settled) size=\(Int(size.width))x\(Int(size.height))")
+            for nb in nodes.prefix(4) {
+                print("   node \(nb.label) x=\(String(format: "%.1f", nb.x)) y=\(String(format: "%.1f", nb.y)) r=\(String(format: "%.1f", nb.r))")
+            }
+        }
     }
 
     func stop() {
@@ -194,31 +242,10 @@ final class GraphEngine {
         timer = nil
     }
 
-    private func tick() {
-        guard alpha > 0.012 else {
-            stop()
-            if !settled { settled = true; fit() }
-            onTick?()
-            return
-        }
-        step()
-        step()
-        alpha *= 0.974
-        if !didEarlyFit && alpha < 0.22 {
-            didEarlyFit = true
-            fit()
-            // 适配后仍然继续松弛，但收紧边界，避免再次跑出画布
-        }
-        if !didEarlyFit || alpha > 0.05 {
-            // 保持节点在可视范围内
-        }
-        onTick?()
-    }
-
     private func step() {
         let n = nodes.count
         guard n > 1 else { return }
-        let repBase = mode == .module ? 7000.0 : 6000.0
+        let repBase = mode == .module ? 2600.0 : 1500.0
         let stride = n > 1200 ? 2 : 1
 
         var i = 0
@@ -246,24 +273,29 @@ final class GraphEngine {
             var dy = nodes[l.t].y - nodes[l.s].y
             let d = max(1, (dx * dx + dy * dy).squareRoot())
             dx /= d; dy /= d
-            let rest = l.contains ? 88.0 : (mode == .module ? 112.0 : 66.0)
-            let k = l.contains ? 0.03 : 0.045
+            let rest = l.contains ? 82.0 : (mode == .module ? 104.0 : 56.0)
+            let k = l.contains ? 0.05 : 0.085
             let f = (d - rest) * k * (d > 220 ? 2.4 : 1)
             let fx = dx * f, fy = dy * f
             nodes[l.s].vx += fx; nodes[l.s].vy += fy
             nodes[l.t].vx -= fx; nodes[l.t].vy -= fy
         }
 
-        let bound = mode == .module ? 470.0 : 430.0
+        // 椭圆边界：按画布尺寸取，整图始终在画面内，且形状不会被拉成一条
+        let halfW = max(70.0, (Double(size.width) / 2 - 54) * 0.86)
+        let halfH = max(70.0, (Double(size.height) / 2 - 42) * 0.86)
         for k in nodes.indices {
-            nodes[k].vx -= nodes[k].x * 0.0062
-            nodes[k].vy -= nodes[k].y * 0.0062
-            let dd = (nodes[k].x * nodes[k].x + nodes[k].y * nodes[k].y).squareRoot()
-            if dd > bound {
-                nodes[k].x *= bound / dd
-                nodes[k].y *= bound / dd
-                nodes[k].vx *= 0.5
-                nodes[k].vy *= 0.5
+            // 叶子节点向心更强，避免被斥力甩到画布边缘
+            let pull = nodes[k].deg <= 1 ? 0.030 : 0.011
+            nodes[k].vx -= nodes[k].x * pull
+            nodes[k].vy -= nodes[k].y * pull
+            let nx = nodes[k].x / halfW, ny = nodes[k].y / halfH
+            let d = (nx * nx + ny * ny).squareRoot()
+            if d > 1 {
+                nodes[k].x /= d
+                nodes[k].y /= d
+                nodes[k].vx *= 0.35
+                nodes[k].vy *= 0.35
             }
             nodes[k].vx *= 0.86; nodes[k].vy *= 0.86
             nodes[k].x += nodes[k].vx * 0.8
@@ -276,14 +308,20 @@ final class GraphEngine {
         guard !nodes.isEmpty, size.width > 10, size.height > 10 else { return }
         var minX = Double.infinity, maxX = -Double.infinity
         var minY = Double.infinity, maxY = -Double.infinity
+        var maxR = 6.0
         for n in nodes {
-            minX = min(minX, n.x); maxX = max(maxX, n.x)
-            minY = min(minY, n.y); maxY = max(maxY, n.y)
+            // 包围盒要含节点半径，否则圆点会被裁掉
+            maxR = max(maxR, n.r)
+            minX = min(minX, n.x - n.r); maxX = max(maxX, n.x + n.r)
+            minY = min(minY, n.y - n.r); maxY = max(maxY, n.y + n.r)
         }
+        let pad = 26.0 + maxR
         let bw = max(1, maxX - minX), bh = max(1, maxY - minY)
         let cx = (minX + maxX) / 2, cy = (minY + maxY) / 2
-        let raw = min((Double(size.width) - 120) / bw, (Double(size.height) - 120) / bh)
-        let s = min(1.6, max(0.05, raw))
+        let availW = max(80, Double(size.width) - pad * 2)
+        let availH = max(80, Double(size.height) - pad * 2 - 14)
+        let raw = min(availW / bw, availH / bh)
+        let s = min(6.0, max(0.05, raw))
         for i in nodes.indices {
             nodes[i].x = (nodes[i].x - cx) * s
             nodes[i].y = (nodes[i].y - cy) * s
@@ -291,6 +329,10 @@ final class GraphEngine {
         }
         zoom = 1
         pan = .zero
+        if ProcessInfo.processInfo.arguments.contains("--dump") {
+            print("[fit] size=\(Int(size.width))x\(Int(size.height)) bbox=\(Int(bw))x\(Int(bh)) s=\(String(format: "%.2f", s))")
+        }
+        onTick?()
     }
 
     // MARK: 命中

@@ -47,6 +47,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let path = args[i + 1]
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { [weak self] in
                 guard let self else { return }
+                if let i = args.firstIndex(of: "--select"), i + 1 < args.count {
+                    self.atlas.selected = args[i + 1]
+                }
+                if let i = args.firstIndex(of: "--local"), i + 1 < args.count {
+                    self.atlas.localMode = args[i + 1] == "1"
+                }
                 if let pi = args.firstIndex(of: "--page"), pi + 1 < args.count,
                    let idx = Int(args[pi + 1]), idx < ViewKind.allCases.count {
                     self.atlas.view = ViewKind.allCases[idx]
@@ -107,6 +113,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         main.addItem(fileItem)
         let fileMenu = NSMenu(title: "文件")
         add(fileMenu, "打开文件夹…", #selector(openFolder), "o")
+        add(fileMenu, "重新扫描", #selector(rescan), "r")
         add(fileMenu, "拍一张快照", #selector(takeSnapshot), "s")
         add(fileMenu, "审计报告", #selector(showReport), "e")
         fileItem.submenu = fileMenu
@@ -155,6 +162,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func openFolder() { atlas.pickFolder() }
+    @objc private func rescan() {
+        guard !atlas.root.isEmpty else { return }
+        atlas.startScan(URL(fileURLWithPath: atlas.root))
+    }
     @objc private func takeSnapshot() { atlas.addSnapshot() }
     @objc private func showReport() { atlas.view = .report }
     @objc private func showPalette() { PalettePanel.present(in: controller?.window, atlas: atlas) }

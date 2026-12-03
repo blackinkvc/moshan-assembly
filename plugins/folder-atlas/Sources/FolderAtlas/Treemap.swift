@@ -36,11 +36,12 @@ enum Treemap {
 
         let placed = squarify(kids, in: rect)
         for (node, r) in placed {
-            let canNest = node.isDir && level + 1 < 2 && r.width > 84 && r.height > 52
+            let canNest = node.isDir && level + 1 < 3 && r.width > 90 && r.height > 64
             out.append(Tile(node: node, rect: r, level: level, canNest: canNest))
             if canNest {
-                let inner = CGRect(x: r.minX + 2.5, y: r.minY + 21,
-                                   width: r.width - 5, height: r.height - 23.5)
+                // 给父级标题留一条 20pt 的带子，子块不压字
+                let inner = CGRect(x: r.minX + 2.5, y: r.minY + 20,
+                                   width: max(4, r.width - 5), height: max(4, r.height - 22.5))
                 nest(atlas: atlas, dir: node.path, rect: inner,
                      level: level + 1, mode: mode, into: &out)
             }
@@ -73,7 +74,8 @@ enum Treemap {
             }
 
             let horiz = w >= h
-            let thick = rowSum / max(0.0001, horiz ? w : h)
+            // 行厚不超过剩余空间，最后一行不会被挤到容器外
+            let thick = min(horiz ? h : w, rowSum / max(0.0001, horiz ? w : h))
             var off = 0.0
             for it in row {
                 let len = (it.1 * scale) / max(0.0001, thick)

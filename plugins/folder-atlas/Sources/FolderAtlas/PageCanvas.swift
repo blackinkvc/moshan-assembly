@@ -25,7 +25,15 @@ final class GraphCanvas: NSView {
 
     override func layout() {
         super.layout()
+        let changed = abs(engine.size.width - bounds.width) > 2 || abs(engine.size.height - bounds.height) > 2
         engine.size = bounds.size
+        // 窗口或面板尺寸变化后重新贴合，避免图被裁掉
+        if changed, engine.settled, !engine.nodes.isEmpty {
+            DispatchQueue.main.async { [weak self] in
+                self?.engine.fit()
+                self?.needsDisplay = true
+            }
+        }
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -37,7 +45,11 @@ final class GraphCanvas: NSView {
         ctx.translateBy(x: bounds.midX + engine.pan.x, y: bounds.midY + engine.pan.y)
         ctx.scaleBy(x: engine.zoom, y: engine.zoom)
 
+        if ProcessInfo.processInfo.arguments.contains("--dump") {
+            print("[canvas draw] bounds=\(Int(bounds.width))x\(Int(bounds.height)) nodes=\(engine.nodes.count) zoom=\(engine.zoom) first=\(engine.nodes.first.map { "\(Int($0.x)),\(Int($0.y))" } ?? "-")")
+        }
         let sel = engine.nodes.firstIndex { $0.id == atlas?.selected }
+        let softDim = !(atlas?.localMode ?? false) || engine.nodes.count > 80
         var neighbors = Set<Int>()
         if let s = sel {
             for l in engine.links {
@@ -64,7 +76,7 @@ final class GraphCanvas: NSView {
 
         // 节点
         for (i, n) in engine.nodes.enumerated() {
-            let dim = sel.map { !(i == $0 || neighbors.contains(i)) } ?? false
+            let dim = softDim ? (sel.map { !(i == $0 || neighbors.contains(i)) } ?? false) : false
             var r = NSRect(x: n.x - n.r, y: n.y - n.r, width: n.r * 2, height: n.r * 2)
             if n.root { r = r.insetBy(dx: -2, dy: -2) }
             let p = NSBezierPath(ovalIn: r)
@@ -89,7 +101,7 @@ final class GraphCanvas: NSView {
             for i in order {
                 let n = engine.nodes[i]
                 if n.deg == 0 && i != sel { continue }
-                if let s = sel, i != s, !neighbors.contains(i) { continue }
+                if softDim, let s = sel, i != s, !neighbors.contains(i) { continue }
                 let fs: CGFloat = n.r > 12 ? 10.5 : 9
                 let maxChars = 22
                 let text = n.label.count > maxChars ? String(n.label.prefix(maxChars - 1)) + "…" : n.label
@@ -252,9 +264,19 @@ final class GraphPage: PageView {
             infBtn?.active = self.atlas.showInferred
             self.reconfigure()
         }
+        let localBtn = FlatButton("局部 2 跳", size: 10)
+        localBtn.onClick = { [weak self, weak localBtn] in
+            guard let self else { return }
+            if self.atlas.selected == nil { return }
+            self.atlas.localMode.toggle()
+            localBtn?.active = self.atlas.localMode
+            self.reconfigure()
+        }
+        localBtn.active = atlas.localMode
         labelsBtn.active = atlas.showLabels
         hideBtn.active = atlas.hideIsolated
         infBtn.active = atlas.showInferred
+        items.append(localBtn)
         items.append(labelsBtn)
         items.append(hideBtn)
         items.append(infBtn)
@@ -292,8 +314,8 @@ final class GraphPage: PageView {
 
             canvas.leadingAnchor.constraint(equalTo: leadingAnchor),
             canvas.topAnchor.constraint(equalTo: bar.bottomAnchor),
-            canvas.bottomAnchor.constraint(equalTo: bottomAnchor),
-            canvas.trailingAnchor.constraint(equalTo: side.leadingAnchor),
+            canvas.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -3),
+            canvas.trailingAnchor.constraint(equalTo: side.leadingAnchor, constant: -1),
 
             side.trailingAnchor.constraint(equalTo: trailingAnchor),
             side.topAnchor.constraint(equalTo: bar.bottomAnchor),
@@ -308,8 +330,10 @@ final class GraphPage: PageView {
         for (k, b) in toolbarButtons where ["kind", "community", "risk"].contains(k) {
             b.active = atlas.colorMode == k
         }
+        let focus = (atlas.localMode && atlas.graphMode == .file) ? atlas.selected : nil
         engine.configure(atlas: atlas, mode: atlas.graphMode,
-                         showInferred: atlas.showInferred, hideIsolated: atlas.hideIsolated)
+                         showInferred: atlas.showInferred, hideIsolated: atlas.hideIsolated,
+                         focus: focus, hops: focus == nil ? 0 : 2)
         canvas.needsDisplay = true
         rebuildSide()
     }
@@ -320,7 +344,7 @@ final class GraphPage: PageView {
 
     override func selectionChanged() {
         canvas.needsDisplay = true
-        rebuildSide()
+        if atlas.localMode && atlas.graphMode == .file { reconfigure() } else { rebuildSide() }
     }
 
     private func rebuildSide() {
@@ -362,6 +386,41 @@ final class GraphPage: PageView {
             }
         } else {
             stack.addArrangedSubview(lbl("没有循环依赖", size: 10, color: Theme.green))
+        }
+
+        let hubSource: [(name: String, path: String, degree: Int)] = atlas.localMode
+            ? engine.nodes.sorted { $0.deg > $1.deg }.prefix(6).map { (($0.label), $0.id, $0.deg) }
+            : atlas.stats.hubs.prefix(6).map { ($0.node.name, $0.node.path, $0.degree) }
+        if !hubSource.isEmpty {
+            stack.addArrangedSubview(hairline())
+            stack.addArrangedSubview(lbl(atlas.localMode ? "邻域枢纽" : "枢纽 Top 6",
+                                         size: 10, weight: .semibold, color: Theme.ink3))
+            let topDeg = max(1, hubSource.first?.degree ?? 1)
+            for h in hubSource {
+                let row = HoverRow()
+                let name = lbl(h.name, size: 9.5, color: Theme.ink2, mono: true)
+                name.lineBreakMode = .byTruncatingMiddle
+                name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+                let deg = lbl("\(h.degree)", size: 9, color: Theme.ink3, mono: true)
+                deg.widthAnchor.constraint(equalToConstant: 18).isActive = true
+                deg.alignment = .right
+                let bar = BarView(height: 3)
+                bar.ratio = Double(h.degree) / Double(topDeg)
+                bar.color = Theme.blue.withAlphaComponent(0.55)
+                bar.widthAnchor.constraint(equalToConstant: 34).isActive = true
+                let hs = hstack([name, spacer(), bar, deg], spacing: 5)
+                hs.translatesAutoresizingMaskIntoConstraints = false
+                row.addSubview(hs)
+                NSLayoutConstraint.activate([
+                    hs.leadingAnchor.constraint(equalTo: row.leadingAnchor, constant: 4),
+                    hs.trailingAnchor.constraint(equalTo: row.trailingAnchor, constant: -4),
+                    hs.topAnchor.constraint(equalTo: row.topAnchor, constant: 2),
+                    hs.bottomAnchor.constraint(equalTo: row.bottomAnchor, constant: -2),
+                ])
+                row.onClick = { [weak self] in self?.atlas.selected = h.path }
+                stack.addArrangedSubview(row)
+                row.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+            }
         }
 
         stack.addArrangedSubview(hairline())
@@ -461,11 +520,11 @@ final class TreemapCanvas: NSView {
             fill.setFill(); path.fill()
             stroke.setStroke(); path.lineWidth = 1; path.stroke()
 
-            // 一级目录：顶部画一条实心标题条，层次更清楚
+            // 一级目录：左侧一个小色标 + 顶部细线，比整条色带干净
             if isDir && t.level == 0 && r.height > 26 && r.width > 40 {
-                let headRect = NSRect(x: r.minX + 0.5, y: r.minY + 0.5, width: r.width - 1, height: 17)
-                dc.withAlphaComponent(0.30).setFill()
-                NSBezierPath(roundedRect: headRect, xRadius: 2, yRadius: 2).fill()
+                dc.withAlphaComponent(0.75).setFill()
+                NSBezierPath(roundedRect: NSRect(x: r.minX + 4, y: r.minY + 6, width: 3, height: 9),
+                             xRadius: 1.5, yRadius: 1.5).fill()
             }
 
             guard showLabels, r.width > 34, r.height > 14 else { continue }
@@ -477,10 +536,11 @@ final class TreemapCanvas: NSView {
             let color: NSColor = isDir
                 ? dc.blended(withFraction: 0.32, of: .black) ?? dc
                 : .white
+            let tx = r.minX + (t.level == 0 ? 11 : 4)
             NSAttributedString(string: text, attributes: [
                 .font: Theme.sans(fs, t.level == 0 ? .semibold : .medium),
                 .foregroundColor: color,
-            ]).draw(at: NSPoint(x: r.minX + 4, y: r.minY + (t.level == 0 ? 4 : 3)))
+            ]).draw(at: NSPoint(x: tx, y: r.minY + (t.level == 0 ? 4 : 3)))
 
             if !isDir, r.height > 32, r.width > 66 {
                 NSAttributedString(string: Fmt.size(t.node.size), attributes: [
@@ -613,8 +673,8 @@ final class SizePage: PageView {
 
             canvas.leadingAnchor.constraint(equalTo: leadingAnchor),
             canvas.topAnchor.constraint(equalTo: bar.bottomAnchor),
-            canvas.bottomAnchor.constraint(equalTo: bottomAnchor),
-            canvas.trailingAnchor.constraint(equalTo: side.leadingAnchor),
+            canvas.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -3),
+            canvas.trailingAnchor.constraint(equalTo: side.leadingAnchor, constant: -1),
 
             side.trailingAnchor.constraint(equalTo: trailingAnchor),
             side.topAnchor.constraint(equalTo: bar.bottomAnchor),
@@ -687,8 +747,14 @@ final class SizePage: PageView {
                                                  lbl("社区 #\(c)", size: 9, color: Theme.ink3), spacer()], spacing: 4))
             }
             stack.addArrangedSubview(hairline())
-            stack.addArrangedSubview(lbl("同级对比", size: 9.5, weight: .semibold, color: Theme.ink3))
-            for s in atlas.children(of: P.dirOf(n.path)).prefix(8) {
+            let siblings: [FNode] = n.path == atlas.root
+                ? Array(atlas.children(of: n.path).prefix(8))
+                : Array(atlas.children(of: P.dirOf(n.path)).prefix(8))
+            if !siblings.isEmpty {
+                stack.addArrangedSubview(lbl(n.path == atlas.root ? "一级目录" : "同级对比",
+                                             size: 9.5, weight: .semibold, color: Theme.ink3))
+            }
+            for s in siblings {
                 stack.addArrangedSubview(hstack([lbl(s.name, size: 8.5, color: Theme.ink2, mono: true), spacer(),
                                                  lbl(Fmt.size(s.size), size: 8.5, color: Theme.ink3, mono: true)], spacing: 4))
             }
