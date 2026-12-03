@@ -1,0 +1,2369 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>卷宗 · Folder Atlas — 文件夹项目图谱</title>
+<style>
+:root{
+  --bg:#F4F3EF; --panel:#FFFFFF; --panel-2:#FAF9F6; --line:#E2DFD6; --line-soft:#EDEBE4;
+  --ink:#22252A; --ink-2:#5F656C; --ink-3:#9298A0;
+  --red:#B4472E; --red-soft:#F6E7E2;
+  --green:#2F6F5E; --green-soft:#E4F0EB;
+  --blue:#3A5A8C; --blue-soft:#E7EDF6;
+  --amber:#A8741A; --amber-soft:#F7EEDA;
+  --violet:#6A5390; --violet-soft:#EDE8F5;
+  --shadow:0 1px 2px rgba(32,28,20,.05),0 8px 24px rgba(32,28,20,.05);
+  --mono:"SF Mono",ui-monospace,Menlo,Consolas,monospace;
+  --c1:#B4472E; --c2:#2F6F5E; --c3:#3A5A8C; --c4:#A8741A; --c5:#6A5390; --c6:#3E7C8A; --c7:#8C5A3A; --c8:#4E6B33;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;background:var(--bg);color:var(--ink);
+  font:13px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",Arial,sans-serif;
+  -webkit-font-smoothing:antialiased;overflow:hidden;
+}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-thumb{background:#D6D2C7;border-radius:9px;border:2px solid transparent;background-clip:content-box}
+::-webkit-scrollbar-thumb:hover{background:#BFBAAF;background-clip:content-box;border:2px solid transparent}
+::-webkit-scrollbar-track{background:transparent}
+
+#app{display:flex;flex-direction:column;height:100vh}
+
+/* ---------- topbar ---------- */
+.topbar{
+  height:54px;flex:0 0 54px;display:flex;align-items:center;gap:14px;padding:0 14px;
+  background:rgba(255,255,255,.86);border-bottom:1px solid var(--line);
+  backdrop-filter:saturate(1.4) blur(12px);z-index:40;position:relative;
+}
+.brand{display:flex;align-items:center;gap:9px;min-width:0}
+.brand .mark{
+  width:28px;height:28px;border-radius:8px;background:linear-gradient(145deg,#2A2E33,#4B5259);
+  display:grid;place-items:center;color:#F4F3EF;font-weight:700;font-size:12px;letter-spacing:.5px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.18);
+}
+.brand b{font-size:14px;letter-spacing:.3px;white-space:nowrap}
+.brand small{color:var(--ink-3);font-size:11px;font-family:var(--mono);white-space:nowrap}
+.crumb{
+  display:flex;align-items:center;gap:6px;color:var(--ink-2);font-family:var(--mono);font-size:11.5px;
+  padding:5px 10px;background:var(--panel-2);border:1px solid var(--line-soft);border-radius:7px;
+  max-width:36vw;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
+}
+.crumb i{color:var(--ink-3);font-style:normal}
+.spacer{flex:1}
+.btn{
+  display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 11px;border-radius:7px;
+  border:1px solid var(--line);background:var(--panel);color:var(--ink-2);font-size:12px;white-space:nowrap;
+  transition:.15s;box-shadow:0 1px 0 rgba(32,28,20,.03);
+}
+.btn:hover{border-color:#CFCABD;color:var(--ink);background:#FCFBF8}
+.btn.primary{background:#2A2E33;border-color:#2A2E33;color:#F7F5EF}
+.btn.primary:hover{background:#171A1E;border-color:#171A1E}
+.btn.ghost{border-color:transparent;background:transparent}
+.btn.sm{height:26px;padding:0 8px;font-size:11.5px}
+.btn svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.kbd{
+  font-family:var(--mono);font-size:10px;color:var(--ink-3);border:1px solid var(--line);
+  border-bottom-width:2px;border-radius:4px;padding:1px 4px;background:var(--panel-2);
+}
+.searchbtn{min-width:196px;justify-content:space-between;color:var(--ink-3)}
+.searchbtn span{display:flex;align-items:center;gap:7px}
+
+/* ---------- shell ---------- */
+.shell{flex:1;display:flex;min-height:0}
+.rail{
+  width:214px;flex:0 0 214px;border-right:1px solid var(--line);background:rgba(250,249,246,.72);
+  display:flex;flex-direction:column;min-height:0;overflow:hidden;
+}
+.rail-scroll{overflow-y:auto;padding:12px 10px 16px;flex:1}
+.rail h4{
+  margin:14px 6px 7px;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3);
+  font-weight:600;display:flex;align-items:center;justify-content:space-between;
+}
+.rail h4:first-child{margin-top:2px}
+.nav{display:flex;flex-direction:column;gap:1px}
+.nav button{
+  display:flex;align-items:center;gap:9px;padding:7px 9px;border-radius:7px;color:var(--ink-2);
+  font-size:12.5px;text-align:left;transition:.13s;width:100%;
+}
+.nav button:hover{background:#EFEDE6;color:var(--ink)}
+.nav button.on{background:#2A2E33;color:#F7F5EF;box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.nav button.on .badge{background:rgba(255,255,255,.16);color:#F7F5EF}
+.nav svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;flex:0 0 15px;opacity:.85}
+.nav .badge{margin-left:auto;font-family:var(--mono);font-size:10px;background:#EAE7DE;color:var(--ink-3);padding:1px 5px;border-radius:4px}
+.proj{
+  border:1px solid var(--line-soft);background:var(--panel);border-radius:9px;padding:8px 9px;margin-bottom:6px;
+  cursor:pointer;transition:.14s;position:relative;
+}
+.proj:hover{border-color:#D3CEC1;box-shadow:0 2px 8px rgba(32,28,20,.06)}
+.proj.on{border-color:#2A2E33;box-shadow:0 0 0 1px #2A2E33 inset}
+.proj .pt{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;margin-bottom:2px}
+.proj .pt .dot{width:7px;height:7px;border-radius:50%;flex:0 0 7px}
+.proj .pp{font-family:var(--mono);font-size:10px;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.proj .pm{display:flex;align-items:center;gap:6px;margin-top:6px}
+.proj .bar{height:3px;background:#EEEBE3;border-radius:3px;flex:1;overflow:hidden}
+.proj .bar i{display:block;height:100%;background:var(--green);border-radius:3px}
+.proj .st{font-size:9.5px;color:var(--ink-3);font-family:var(--mono)}
+.rail-foot{border-top:1px solid var(--line);padding:9px 12px;font-size:10.5px;color:var(--ink-3);line-height:1.5}
+
+.stage{flex:1;min-width:0;display:flex;flex-direction:column;position:relative;overflow:hidden}
+.view{display:none;flex:1;min-height:0;flex-direction:column;overflow:hidden}
+.view.on{display:flex}
+
+.inspector{
+  width:286px;flex:0 0 286px;border-left:1px solid var(--line);background:var(--panel);
+  display:flex;flex-direction:column;min-height:0;transition:.18s;
+}
+.inspector.hide{margin-right:-286px;opacity:0;pointer-events:none}
+.insp-head{
+  height:44px;flex:0 0 44px;display:flex;align-items:center;gap:8px;padding:0 12px;
+  border-bottom:1px solid var(--line-soft);font-size:11px;color:var(--ink-3);letter-spacing:.08em;text-transform:uppercase;
+}
+.insp-body{overflow-y:auto;padding:12px;flex:1}
+.empty{color:var(--ink-3);font-size:12px;text-align:center;padding:34px 14px;line-height:1.8}
+.empty .big{font-size:26px;display:block;margin-bottom:8px;opacity:.42}
+
+/* ---------- generic ---------- */
+.toolbar{
+  height:46px;flex:0 0 46px;display:flex;align-items:center;gap:8px;padding:0 14px;
+  border-bottom:1px solid var(--line-soft);background:rgba(255,255,255,.55);overflow-x:auto;overflow-y:hidden;
+}
+.toolbar .sep{width:1px;height:18px;background:var(--line);flex:0 0 1px}
+.seg{display:flex;background:#EAE7DE;border-radius:7px;padding:2px;gap:2px;flex:0 0 auto}
+.seg button{padding:3px 9px;border-radius:5px;font-size:11.5px;color:var(--ink-2);white-space:nowrap}
+.seg button.on{background:var(--panel);color:var(--ink);box-shadow:0 1px 2px rgba(32,28,20,.1);font-weight:500}
+.chk{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--ink-2);white-space:nowrap;cursor:pointer;user-select:none}
+.chk input{accent-color:#2A2E33;width:13px;height:13px}
+.field{
+  height:27px;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel);
+  font-size:11.5px;color:var(--ink);min-width:0;
+}
+.field:focus{outline:none;border-color:#9AA0A8;box-shadow:0 0 0 3px rgba(58,90,140,.1)}
+.hint{font-size:11px;color:var(--ink-3);white-space:nowrap}
+
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow)}
+.scroll{overflow:auto;min-height:0;flex:1}
+
+/* ---------- overview ---------- */
+.ov{padding:16px;overflow:auto;flex:1;min-height:0}
+.kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px;margin-bottom:12px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 11px;position:relative;overflow:hidden}
+.kpi .l{font-size:10.5px;color:var(--ink-3);letter-spacing:.04em;display:flex;align-items:center;gap:5px}
+.kpi .v{font-size:22px;font-weight:650;letter-spacing:-.02em;margin-top:3px;line-height:1.15;font-variant-numeric:tabular-nums}
+.kpi .s{font-size:10px;color:var(--ink-3);font-family:var(--mono);margin-top:1px}
+.kpi.warn .v{color:var(--red)}
+.kpi.good .v{color:var(--green)}
+.kpi .spark{position:absolute;right:8px;bottom:8px;opacity:.5}
+.cols{display:grid;grid-template-columns:1.15fr 1fr 1fr;gap:10px;align-items:start}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);overflow:hidden}
+.panel-h{display:flex;align-items:center;gap:7px;padding:9px 12px;border-bottom:1px solid var(--line-soft);font-size:11.5px;font-weight:600}
+.panel-h .tag{margin-left:auto;font-size:10px;font-weight:400;color:var(--ink-3);font-family:var(--mono)}
+.panel-b{padding:10px 12px}
+.kv{display:flex;align-items:center;gap:8px;padding:3.5px 0;font-size:11.5px;border-bottom:1px dashed #F0EDE5}
+.kv:last-child{border-bottom:0}
+.kv .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--mono);font-size:10.5px}
+.kv .v{font-family:var(--mono);font-size:10.5px;color:var(--ink-2);white-space:nowrap}
+.kv .pk{margin-left:auto}
+.mini{height:5px;background:#EFECE4;border-radius:4px;overflow:hidden;flex:0 0 72px}
+.mini i{display:block;height:100%;border-radius:4px}
+.dotc{width:7px;height:7px;border-radius:2px;flex:0 0 7px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;font-size:10.5px;color:var(--ink-2)}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.legend i{width:8px;height:8px;border-radius:2px;display:inline-block}
+.bars{display:flex;flex-direction:column;gap:6px}
+.bar-row{display:grid;grid-template-columns:64px 1fr 56px;align-items:center;gap:7px;font-size:11px}
+.bar-row .lb{font-family:var(--mono);color:var(--ink-2);font-size:10.5px}
+.bar-row .tr{height:7px;background:#F0EDE5;border-radius:4px;overflow:hidden}
+.bar-row .tr i{display:block;height:100%;border-radius:4px;background:var(--blue)}
+.bar-row .vv{text-align:right;font-family:var(--mono);font-size:10px;color:var(--ink-3)}
+.quest{font-size:11.5px;color:var(--ink-2);padding:6px 8px;border-radius:7px;background:var(--panel-2);margin-bottom:5px;border:1px solid var(--line-soft);cursor:pointer}
+.quest:hover{border-color:#D3CEC1;color:var(--ink)}
+
+/* ---------- tree ---------- */
+.tree-wrap{display:flex;flex:1;min-height:0}
+.tree-main{flex:1;min-width:0;overflow:auto;padding:8px 10px 30px}
+.tree-row{
+  display:flex;align-items:center;gap:6px;height:23px;padding:0 6px;border-radius:5px;cursor:default;
+  font-size:12px;position:relative;white-space:nowrap;
+}
+.tree-row:hover{background:#F1EFE8}
+.tree-row.sel{background:var(--blue-soft);box-shadow:inset 0 0 0 1px #C9D6E9}
+.tree-row .tw{width:13px;height:13px;display:grid;place-items:center;color:var(--ink-3);flex:0 0 13px;font-size:9px}
+.tree-row .ic{width:14px;height:14px;flex:0 0 14px;opacity:.72}
+.tree-row .nm{overflow:hidden;text-overflow:ellipsis;max-width:min(46vw,560px)}
+.tree-row .nm b{font-weight:600}
+.tree-row .sz{margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--ink-3);padding-left:14px}
+.tree-row .pct{width:38px;text-align:right;font-family:var(--mono);font-size:10px;color:var(--ink-3)}
+.tree-row .mini{flex:0 0 54px;height:4px}
+.tree-row .flag{font-size:9px;padding:0 4px;border-radius:3px;font-family:var(--mono);letter-spacing:.02em}
+.tree-row .flag.cyc{background:var(--red-soft);color:var(--red)}
+.tree-row .flag.hub{background:var(--amber-soft);color:var(--amber)}
+.tree-row .flag.iso{background:#EFECE4;color:var(--ink-3)}
+.tree-guide{position:absolute;left:0;top:0;bottom:0;border-left:1px dotted #D9D4C7;pointer-events:none}
+
+/* ---------- graph ---------- */
+.canvas-wrap{position:relative;flex:1;min-height:0;background:
+  radial-gradient(circle at 1px 1px, #DAD5C7 1px, transparent 0) 0 0/18px 18px, #FBFAF7;}
+.canvas-wrap canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab}
+.canvas-wrap canvas.drag{cursor:grabbing}
+.g-legend{
+  position:absolute;left:10px;bottom:10px;background:rgba(255,255,255,.92);border:1px solid var(--line);
+  border-radius:8px;padding:7px 9px;font-size:10.5px;box-shadow:var(--shadow);max-width:250px;backdrop-filter:blur(4px);
+}
+.g-legend .row{display:flex;align-items:center;gap:6px;margin:2px 0;color:var(--ink-2)}
+.g-legend i{width:14px;height:2px;border-radius:2px;display:inline-block}
+.g-legend .sq{width:8px;height:8px;border-radius:2px}
+.g-tip{
+  position:absolute;pointer-events:none;background:#22252A;color:#F7F5EF;padding:6px 8px;border-radius:6px;
+  font-size:11px;max-width:320px;box-shadow:0 6px 20px rgba(0,0,0,.2);opacity:0;transition:opacity .1s;z-index:5;line-height:1.5;
+}
+.g-tip b{font-weight:600}
+.g-tip .m{font-family:var(--mono);font-size:10px;opacity:.72}
+.zoomctl{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:3px;background:rgba(255,255,255,.94);border:1px solid var(--line);border-radius:8px;padding:3px;box-shadow:var(--shadow)}
+.zoomctl button{width:26px;height:26px;border-radius:5px;display:grid;place-items:center;color:var(--ink-2);font-size:14px}
+.zoomctl button:hover{background:#F1EFE8;color:var(--ink)}
+.graph-side{width:250px;flex:0 0 250px;border-left:1px solid var(--line);background:var(--panel);overflow-y:auto;padding:10px}
+.side-h{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3);margin:4px 2px 7px;display:flex;justify-content:space-between}
+.cyc{display:block;width:100%;text-align:left;font-family:var(--mono);font-size:10px;padding:6px 7px;border-radius:6px;background:var(--red-soft);color:#7E2E1C;margin-bottom:5px;line-height:1.5;word-break:break-all}
+.cyc:hover{background:#F1D9D2}
+.viol{display:block;width:100%;text-align:left;font-size:10.5px;padding:6px 7px;border-radius:6px;background:var(--amber-soft);color:#6E4A0D;margin-bottom:5px;line-height:1.5}
+.viol b{font-family:var(--mono);font-size:10px}
+
+/* ---------- treemap ---------- */
+.tm-wrap{flex:1;min-height:0;display:flex;flex-direction:column}
+.crumbs{display:flex;align-items:center;gap:4px;padding:7px 14px;border-bottom:1px solid var(--line-soft);font-size:11.5px;color:var(--ink-2);background:rgba(255,255,255,.5)}
+.crumbs button{color:var(--blue);padding:2px 4px;border-radius:4px;font-size:11.5px}
+.crumbs button:hover{background:var(--blue-soft)}
+.crumbs i{color:var(--ink-3);font-style:normal}
+.tm-svg{flex:1;min-height:0;overflow:hidden;position:relative}
+.tm-svg svg{display:block}
+.tm-cell{cursor:pointer}
+.tm-cell rect{stroke:#FBFAF7;stroke-width:1.4;transition:opacity .12s}
+.tm-cell:hover rect{stroke:#2A2E33;stroke-width:1.6}
+.tm-txt{font-size:9px;fill:#fff;pointer-events:none;opacity:.95;font-weight:500}
+.tm-side{width:210px;flex:0 0 210px;border-left:1px solid var(--line);overflow-y:auto;background:var(--panel);padding:10px;min-height:0}
+
+/* ---------- timeline ---------- */
+.tl-wrap{flex:1;min-height:0;display:flex;flex-direction:column;padding:14px;gap:10px;overflow:hidden}
+.tl-panel{flex:1;min-height:0;display:flex;flex-direction:column}
+.tl-panel .panel-b{overflow:auto;flex:1}
+.tl-chart{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px 4px;box-shadow:var(--shadow);flex:0 0 auto}
+.tl-svg{width:100%;height:190px;display:block;overflow:visible}
+.tl-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px}
+.tl-item{display:flex;align-items:center;gap:7px;padding:6px 8px;background:var(--panel);border:1px solid var(--line-soft);border-radius:7px;font-size:11px;cursor:pointer}
+.tl-item:hover{border-color:#D3CEC1}
+.tl-item .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--mono);font-size:10.5px}
+.tl-item .d{font-family:var(--mono);font-size:9.5px;color:var(--ink-3)}
+.playbar{display:flex;align-items:center;gap:10px;flex:0 0 auto}
+.playbar input[type=range]{flex:1;accent-color:#2A2E33}
+
+/* ---------- compare ---------- */
+.cmp{padding:14px;overflow:auto;flex:1;min-height:0}
+.snap{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+.snapcard{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:11px 12px;box-shadow:var(--shadow)}
+.snapcard .t{font-size:11px;color:var(--ink-3);letter-spacing:.06em;text-transform:uppercase;margin-bottom:4px}
+.snapcard .v{font-size:15px;font-weight:600;font-family:var(--mono)}
+.snapcard .d{font-size:10.5px;color:var(--ink-3);margin-top:2px}
+.diffrow{display:grid;grid-template-columns:22px 1fr 78px 78px 66px;gap:8px;align-items:center;padding:5px 8px;border-bottom:1px solid var(--line-soft);font-size:11px}
+.diffrow .p{font-family:var(--mono);font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.diffrow .num{font-family:var(--mono);font-size:10px;text-align:right;color:var(--ink-2)}
+.diffrow .dd{font-family:var(--mono);font-size:10px;text-align:right;font-weight:600}
+.up{color:var(--red)}.down{color:var(--green)}.flat{color:var(--ink-3)}
+
+/* ---------- report ---------- */
+.rep{display:flex;flex:1;min-height:0}
+.rep textarea{
+  flex:1;border:0;resize:none;padding:16px 18px;background:#FCFBF8;color:#2A2E33;
+  font:11.5px/1.75 var(--mono);outline:none;border-right:1px solid var(--line);
+}
+
+/* ---------- inspector ---------- */
+.ins-title{font-size:13.5px;font-weight:650;line-height:1.4;word-break:break-all;margin-bottom:2px}
+.ins-path{font-family:var(--mono);font-size:10px;color:var(--ink-3);word-break:break-all;margin-bottom:10px}
+.ins-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px}
+.ins-cell{background:var(--panel-2);border:1px solid var(--line-soft);border-radius:7px;padding:6px 8px}
+.ins-cell .l{font-size:9.5px;color:var(--ink-3);letter-spacing:.04em}
+.ins-cell .v{font-size:12.5px;font-weight:600;font-family:var(--mono);margin-top:1px}
+.ins-sec{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3);margin:12px 0 6px;font-weight:600}
+.ins-link{display:flex;align-items:center;gap:6px;padding:4px 6px;border-radius:5px;font-family:var(--mono);font-size:10px;color:var(--ink-2);width:100%;text-align:left;overflow:hidden}
+.ins-link:hover{background:#F1EFE8;color:var(--ink)}
+.ins-link span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ins-actions{display:flex;flex-wrap:wrap;gap:5px;margin-top:10px}
+.taglist{display:flex;flex-wrap:wrap;gap:4px}
+.tag{font-size:10px;padding:1px 6px;border-radius:20px;background:#EFECE4;color:var(--ink-2);font-family:var(--mono)}
+.tag.red{background:var(--red-soft);color:var(--red)}
+.tag.green{background:var(--green-soft);color:var(--green)}
+.tag.amber{background:var(--amber-soft);color:var(--amber)}
+.tag.blue{background:var(--blue-soft);color:var(--blue)}
+
+/* ---------- statusbar ---------- */
+.statusbar{
+  height:25px;flex:0 0 25px;border-top:1px solid var(--line);background:rgba(255,255,255,.82);
+  display:flex;align-items:center;gap:14px;padding:0 12px;font-size:10px;color:var(--ink-3);font-family:var(--mono);
+}
+.statusbar .on{color:var(--green)}
+.statusbar .r{margin-left:auto;display:flex;gap:12px}
+
+/* ---------- palette ---------- */
+.modal{position:fixed;inset:0;background:rgba(34,37,42,.28);backdrop-filter:blur(2px);display:none;z-index:100;align-items:flex-start;justify-content:center;padding-top:13vh}
+.modal.on{display:flex}
+.palette{width:min(620px,92vw);background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 24px 70px rgba(20,18,12,.25);overflow:hidden}
+.palette input{width:100%;border:0;border-bottom:1px solid var(--line-soft);padding:14px 16px;font-size:14px;outline:none;background:transparent}
+.palette .res{max-height:52vh;overflow-y:auto;padding:6px}
+.pres{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:7px;cursor:pointer;font-size:12px}
+.pres.on{background:#2A2E33;color:#F7F5EF}
+.pres.on .pp,.pres.on .kk{color:rgba(255,255,255,.6)}
+.pres .pp{flex:1;font-family:var(--mono);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pres .kk{font-size:10px;color:var(--ink-3);font-family:var(--mono)}
+.palette .foot{padding:6px 12px;border-top:1px solid var(--line-soft);font-size:10px;color:var(--ink-3);display:flex;gap:12px;background:var(--panel-2)}
+
+/* ---------- project modal ---------- */
+.pmodal{width:min(460px,92vw);background:var(--panel);border-radius:12px;border:1px solid var(--line);box-shadow:0 24px 70px rgba(20,18,12,.25);overflow:hidden}
+.pmodal .h{padding:13px 16px;border-bottom:1px solid var(--line-soft);font-size:13px;font-weight:600;display:flex;align-items:center;gap:8px}
+.pmodal .b{padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.pmodal label{font-size:11px;color:var(--ink-3);display:block;margin-bottom:3px;letter-spacing:.03em}
+.pmodal .f{display:flex;flex-direction:column}
+.pmodal input[type=text],.pmodal input[type=number],.pmodal select,.pmodal textarea{
+  border:1px solid var(--line);border-radius:7px;padding:7px 9px;font-size:12px;background:var(--panel);outline:none;width:100%;
+}
+.pmodal textarea{resize:vertical;min-height:54px}
+.pmodal .f>input:focus,.pmodal textarea:focus,.pmodal select:focus{border-color:#9AA0A8;box-shadow:0 0 0 3px rgba(58,90,140,.1)}
+.pmodal .foot{padding:11px 16px;border-top:1px solid var(--line-soft);display:flex;justify-content:flex-end;gap:7px;background:var(--panel-2)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.toast{position:fixed;left:50%;bottom:44px;transform:translateX(-50%) translateY(8px);background:#22252A;color:#F7F5EF;padding:8px 14px;border-radius:8px;font-size:12px;opacity:0;pointer-events:none;transition:.2s;z-index:200;box-shadow:0 10px 30px rgba(0,0,0,.2)}
+.toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+@media (max-width:1180px){.inspector{display:none}.kpis{grid-template-columns:repeat(3,1fr)}.cols{grid-template-columns:1fr}}
+@media (max-width:860px){.rail{display:none}.graph-side{display:none}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="mark">FA</div>
+      <div><b>卷宗</b> <small>Folder Atlas</small></div>
+    </div>
+    <div class="crumb" id="crumb"><i>◈</i> <span id="crumbText">未载入</span></div>
+    <div class="spacer"></div>
+    <button class="btn searchbtn" id="openPalette">
+      <span>
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        搜索文件 / 命令
+      </span>
+      <span class="kbd">⌘K</span>
+    </button>
+    <button class="btn" id="importBtn">
+      <svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>
+      载入文件夹
+    </button>
+    <input type="file" id="dirInput" webkitdirectory directory multiple hidden>
+    <button class="btn" id="snapshotBtn">
+      <svg viewBox="0 0 24 24"><path d="M4 8h3l1.5-2h7L17 8h3v10H4z"/><circle cx="12" cy="13" r="3.2"/></svg>
+      拍快照
+    </button>
+    <button class="btn ghost" id="exportBtn" title="导出报告">
+      <svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 20h16"/></svg>
+    </button>
+  </header>
+
+  <div class="shell">
+    <aside class="rail">
+      <div class="rail-scroll">
+        <h4>视图</h4>
+        <nav class="nav" id="nav"></nav>
+        <h4>项目卡 <button class="btn ghost sm" id="addProject" title="把当前目录设为项目">＋</button></h4>
+        <div id="projectList"></div>
+        <h4>数据源</h4>
+        <div style="font-size:10.5px;color:var(--ink-3);line-height:1.7;padding:0 6px">
+          拖入文件夹或点「载入文件夹」<br>
+          <span id="srcNote" style="font-family:var(--mono);font-size:9.5px">当前：内置演示快照</span>
+        </div>
+      </div>
+      <div class="rail-foot">
+        <div style="display:flex;align-items:center;gap:6px"><span class="dotc" style="background:var(--green)"></span> 本地运行 · 无网络请求</div>
+      </div>
+    </aside>
+
+    <main class="stage">
+      <!-- 总览 -->
+      <section class="view on" id="view-overview">
+        <div class="ov">
+          <div class="kpis" id="kpis"></div>
+          <div class="cols">
+            <div class="panel">
+              <div class="panel-h">构成 Composition <span class="tag" id="compoTag"></span></div>
+              <div class="panel-b" id="compo"></div>
+            </div>
+            <div class="panel">
+              <div class="panel-h">枢纽节点 God Nodes <span class="tag">按度数</span></div>
+              <div class="panel-b" id="gods"></div>
+            </div>
+            <div class="panel">
+              <div class="panel-h">体检 Findings <span class="tag" id="findTag"></span></div>
+              <div class="panel-b" id="findings"></div>
+            </div>
+            <div class="panel" style="grid-column:span 2">
+              <div class="panel-h">最大文件 Top 12 <span class="tag">体积占比</span></div>
+              <div class="panel-b" id="bigfiles"></div>
+            </div>
+            <div class="panel">
+              <div class="panel-h">建议提问 <span class="tag">点一下即搜索</span></div>
+              <div class="panel-b" id="questions"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 目录树 -->
+      <section class="view" id="view-tree">
+        <div class="toolbar">
+          <div class="seg" id="treeSort">
+            <button data-v="size" class="on">按体积</button>
+            <button data-v="name">按名称</button>
+            <button data-v="mtime">按时间</button>
+          </div>
+          <div class="sep"></div>
+          <label class="chk"><input type="checkbox" id="treeDirsOnly"> 只看目录</label>
+          <label class="chk"><input type="checkbox" id="treeWithSize" checked> 显示体积条</label>
+          <div class="sep"></div>
+          <span class="hint">深度</span>
+          <input type="range" id="treeDepth" min="1" max="8" value="8" style="width:92px;accent-color:#2A2E33">
+          <span class="hint" id="treeDepthV">全部</span>
+          <div class="spacer"></div>
+          <button class="btn sm" id="copyTree">复制树</button>
+          <button class="btn sm" id="dlTree">导出 .md</button>
+        </div>
+        <div class="tree-wrap">
+          <div class="tree-main" id="treeMain"></div>
+        </div>
+      </section>
+
+      <!-- 结构图 -->
+      <section class="view" id="view-graph">
+        <div class="toolbar">
+          <div class="seg" id="graphMode">
+            <button data-v="module">模块图</button>
+            <button data-v="file" class="on">文件依赖</button>
+            <button data-v="local">局部邻域</button>
+          </div>
+          <div class="sep"></div>
+          <label class="chk"><input type="checkbox" id="gShowLabels" checked> 标签</label>
+          <label class="chk"><input type="checkbox" id="gShowInferred" checked> 推断边</label>
+          <label class="chk"><input type="checkbox" id="gHideIsolated" checked> 隐藏孤立点</label>
+          <div class="sep"></div>
+          <select class="field" id="gColor">
+            <option value="kind" selected>按类型着色</option>
+            <option value="community">按社区着色</option>
+            <option value="risk">按风险着色</option>
+          </select>
+          <div class="spacer"></div>
+          <span class="hint" id="graphStat"></span>
+          <button class="btn sm" id="graphFit">适配</button>
+        </div>
+        <div class="tree-wrap">
+          <div class="canvas-wrap">
+            <canvas id="graphCanvas"></canvas>
+            <div class="zoomctl">
+              <button id="zin">＋</button><button id="zout">－</button><button id="zreset" style="font-size:10px">1:1</button>
+            </div>
+            <div class="g-tip" id="gtip"></div>
+            <div class="g-legend" id="glegend"></div>
+          </div>
+          <div class="graph-side" id="graphSide"></div>
+        </div>
+      </section>
+
+      <!-- 体量 -->
+      <section class="view" id="view-size">
+        <div class="toolbar">
+          <div class="seg" id="tmMode">
+            <button data-v="size" class="on">面积 = 体积</button>
+            <button data-v="loc">面积 = 行数</button>
+            <button data-v="count">面积 = 文件数</button>
+          </div>
+          <div class="sep"></div>
+          <label class="chk"><input type="checkbox" id="tmLabels" checked> 显示标签</label>
+          <div class="spacer"></div>
+          <span class="hint" id="tmHint">点击方块下钻</span>
+        </div>
+        <div class="tm-wrap">
+          <div class="crumbs" id="tmCrumbs"></div>
+          <div style="display:flex;flex:1;min-height:0">
+            <div class="tm-svg" id="tmSvg"></div>
+            <div class="tm-side" id="tmSide"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 时间线 -->
+      <section class="view" id="view-time">
+        <div class="toolbar">
+          <div class="seg" id="tlUnit">
+            <button data-v="day" class="on">按日</button>
+            <button data-v="week">按周</button>
+            <button data-v="month">按月</button>
+          </div>
+          <div class="sep"></div>
+          <button class="btn sm" id="playBtn">▶ 回放生长</button>
+          <div class="spacer"></div>
+          <span class="hint">拖滑块可回看任一时刻的文件集合</span>
+        </div>
+        <div class="tl-wrap">
+          <div class="tl-chart">
+            <div class="tl-svg" id="tlSvg"></div>
+            <div class="playbar">
+              <span class="hint" id="tlStart">—</span>
+              <input type="range" id="tlRange" min="0" max="100" value="100">
+              <span class="hint" id="tlEnd">—</span>
+            </div>
+          </div>
+          <div class="panel tl-panel">
+            <div class="panel-h">时间切片 <span class="tag" id="tlSlice">全部</span></div>
+            <div class="panel-b"><div class="tl-list" id="tlList"></div></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 对比 -->
+      <section class="view" id="view-compare">
+        <div class="toolbar">
+          <button class="btn sm primary" id="snapNow">拍下当前快照</button>
+          <button class="btn sm" id="snapDemo">载入 30 天前演示快照</button>
+          <div class="sep"></div>
+          <span class="hint" id="cmpHint">快照存在本地浏览器，不联网</span>
+          <div class="spacer"></div>
+          <button class="btn sm" id="snapClear">清空</button>
+        </div>
+        <div class="cmp" id="cmpBody"></div>
+      </section>
+
+      <!-- 报告 -->
+      <section class="view" id="view-report">
+        <div class="toolbar">
+          <div class="seg"><button class="on">GRAPH_REPORT.md</button></div>
+          <div class="spacer"></div>
+          <button class="btn sm" id="repCopy">复制</button>
+          <button class="btn sm" id="repDl">下载 .md</button>
+          <button class="btn sm" id="repJson">下载 .json</button>
+        </div>
+        <div class="rep"><textarea id="reportText" spellcheck="false"></textarea></div>
+      </section>
+    </main>
+
+    <aside class="inspector" id="inspector">
+      <div class="insp-head">
+        <span>检视器</span>
+        <div class="spacer"></div>
+        <button class="btn ghost sm" id="inspClose" title="收起">✕</button>
+      </div>
+      <div class="insp-body" id="inspBody">
+        <div class="empty"><span class="big">◎</span>选中目录树、图谱或方块中的任意节点<br>这里会显示它的档案</div>
+      </div>
+    </aside>
+  </div>
+
+  <footer class="statusbar">
+    <span id="stStatus" class="on">● READY</span>
+    <span id="stNodes">—</span>
+    <span id="stEdges">—</span>
+    <span id="stSize">—</span>
+    <div class="r">
+      <span id="stSrc">demo</span>
+      <span>本地 · 无上传</span>
+    </div>
+  </footer>
+</div>
+
+<div class="modal" id="palette">
+  <div class="palette">
+    <input id="paletteInput" placeholder="输入文件名、目录或命令：跳转总览 / 拍快照 / 导出报告…" autocomplete="off">
+    <div class="res" id="paletteRes"></div>
+    <div class="foot"><span>↑↓ 选择</span><span>↵ 打开</span><span>esc 关闭</span><span style="margin-left:auto" id="palCount"></span></div>
+  </div>
+</div>
+
+<div class="modal" id="projectModal">
+  <div class="pmodal">
+    <div class="h"><span id="pmTitle">新建项目卡</span><div class="spacer"></div><button class="btn ghost sm" id="pmClose">✕</button></div>
+    <div class="b">
+      <div class="f"><label>项目名</label><input type="text" id="pmName" placeholder="例如：墨山插件体系"></div>
+      <div class="f"><label>绑定目录（视图会聚焦到该路径）</label><input type="text" id="pmPath" placeholder="plugins/ 或留空表示全库"></div>
+      <div class="row2">
+        <div class="f"><label>状态</label>
+          <select id="pmStatus"><option value="active">进行中</option><option value="paused">暂停</option><option value="done">已完成</option><option value="idea">想法</option></select>
+        </div>
+        <div class="f"><label>进度 %</label><input type="number" id="pmProgress" min="0" max="100" value="30"></div>
+      </div>
+      <div class="f"><label>标签（逗号分隔）</label><input type="text" id="pmTags" placeholder="插件, 文档"></div>
+      <div class="f"><label>备注</label><textarea id="pmNote" placeholder="下一步要做什么…"></textarea></div>
+    </div>
+    <div class="foot"><button class="btn" id="pmCancel">取消</button><button class="btn primary" id="pmSave">保存</button></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<script type="application/json" id="demoData">{"root":"2026_11_24_16-30-17","generatedAt":"2026-12-03","nodes":[{"path":"plugins","name":"plugins","type":"dir","depth":1},{"path":"plugins/_template","name":"_template","type":"dir","depth":2},{"path":"plugins/_template-swift","name":"_template-swift","type":"dir","depth":2},{"path":"plugins/_template-swift/bin","name":"bin","type":"dir","depth":3},{"path":"plugins/_template-swift/Sources","name":"Sources","type":"dir","depth":3},{"path":"plugins/dev","name":"dev","type":"dir","depth":2},{"path":"plugins/read","name":"read","type":"dir","depth":2},{"path":"plugins/read/reader","name":"reader","type":"dir","depth":3},{"path":"plugins/read/reader/bin","name":"bin","type":"dir","depth":4},{"path":"plugins/read/reader/Sources","name":"Sources","type":"dir","depth":4},{"path":"plugins/workbench","name":"workbench","type":"dir","depth":2},{"path":"plugins/workbench/equity","name":"equity","type":"dir","depth":3},{"path":"plugins/workbench/equity/core","name":"core","type":"dir","depth":4},{"path":"plugins/workbench/equity/samples","name":"samples","type":"dir","depth":4},{"path":"plugins/workbench/equity/schema","name":"schema","type":"dir","depth":4},{"path":"plugins/workbench/equity/ui","name":"ui","type":"dir","depth":4},{"path":"plugins/workbench/equity/views","name":"views","type":"dir","depth":4},{"path":"plugins/workbench/llmcost","name":"llmcost","type":"dir","depth":3},{"path":"plugins/workbench/llmcost/bin","name":"bin","type":"dir","depth":4},{"path":"plugins/workbench/llmcost/seed","name":"seed","type":"dir","depth":4},{"path":"plugins/workbench/llmcost/Sources","name":"Sources","type":"dir","depth":4},{"path":"plugins/workbench/llmcost/web","name":"web","type":"dir","depth":4},{"path":"plugins/workbench/refine","name":"refine","type":"dir","depth":3},{"path":"tools","name":"tools","type":"dir","depth":1},{"path":"schema","name":"schema","type":"dir","depth":1},{"path":"registry","name":"registry","type":"dir","depth":1},{"path":"catalog","name":"catalog","type":"dir","depth":1},{"path":"docs","name":"docs","type":"dir","depth":1},{"path":"arch","name":"arch","type":"dir","depth":1},{"path":"arch/data","name":"data","type":"dir","depth":2},{"path":"arch/doc_img","name":"doc_img","type":"dir","depth":2},{"path":"arch/parts","name":"parts","type":"dir","depth":2},{"path":"app","name":"app","type":"dir","depth":1},{"path":"app/src-tauri","name":"src-tauri","type":"dir","depth":2},{"path":"app/src-tauri/capabilities","name":"capabilities","type":"dir","depth":3},{"path":"app/src-tauri/gen","name":"gen","type":"dir","depth":3},{"path":"app/src-tauri/gen/schemas","name":"schemas","type":"dir","depth":4},{"path":"app/src-tauri/icons","name":"icons","type":"dir","depth":3},{"path":"app/src-tauri/src","name":"src","type":"dir","depth":3},{"path":"app/tools","name":"tools","type":"dir","depth":2},{"path":"app/ui","name":"ui","type":"dir","depth":2},{"path":"app/ui/data","name":"data","type":"dir","depth":3},{"path":"app/ui/js","name":"js","type":"dir","depth":3},{"path":"app/ui/js/lib","name":"lib","type":"dir","depth":4},{"path":"app/ui/js/views","name":"views","type":"dir","depth":4},{"path":"app/ui/styles","name":"styles","type":"dir","depth":3},{"path":"examples","name":"examples","type":"dir","depth":1},{"path":"plugins/_template/app.py","name":"app.py","type":"file","depth":3,"size":2779,"mtime":1795860422,"ext":".py","loc":67,"imports":[]},{"path":"plugins/_template/plugin.json","name":"plugin.json","type":"file","depth":3,"size":657,"mtime":1795860414,"ext":".json","loc":23,"imports":[]},{"path":"plugins/_template/README.md","name":"README.md","type":"file","depth":3,"size":1108,"mtime":1795860561,"ext":".md","loc":26,"imports":[]},{"path":"plugins/_template/run.py","name":"run.py","type":"file","depth":3,"size":5855,"mtime":1795875721,"ext":".py","loc":154,"imports":[]},{"path":"plugins/_template-swift/bin/moshanplug","name":"moshanplug","type":"file","depth":4,"size":86440,"mtime":1795972803,"ext":"","loc":0,"imports":[]},{"path":"plugins/_template-swift/Sources/main.swift","name":"main.swift","type":"file","depth":4,"size":5102,"mtime":1795972799,"ext":".swift","loc":0,"imports":[]},{"path":"plugins/_template-swift/build.sh","name":"build.sh","type":"file","depth":3,"size":300,"mtime":1795946929,"ext":".sh","loc":8,"imports":[]},{"path":"plugins/_template-swift/plugin.json","name":"plugin.json","type":"file","depth":3,"size":623,"mtime":1795946937,"ext":".json","loc":20,"imports":[]},{"path":"plugins/_template-swift/README.md","name":"README.md","type":"file","depth":3,"size":2075,"mtime":1795946944,"ext":".md","loc":45,"imports":[]},{"path":"plugins/_template-swift/run.command","name":"run.command","type":"file","depth":3,"size":272,"mtime":1795946933,"ext":".command","loc":5,"imports":[]},{"path":"plugins/read/reader/bin/reader","name":"reader","type":"file","depth":5,"size":275576,"mtime":1795974538,"ext":"","loc":0,"imports":[]},{"path":"plugins/read/reader/Sources/HTTP.swift","name":"HTTP.swift","type":"file","depth":5,"size":6052,"mtime":1795953846,"ext":".swift","loc":0,"imports":[]},{"path":"plugins/read/reader/Sources/main.swift","name":"main.swift","type":"file","depth":5,"size":10580,"mtime":1795974505,"ext":".swift","loc":0,"imports":[]},{"path":"plugins/read/reader/Sources/Page.swift","name":"Page.swift","type":"file","depth":5,"size":35322,"mtime":1795974509,"ext":".swift","loc":0,"imports":[]},{"path":"plugins/read/reader/Sources/Store.swift","name":"Store.swift","type":"file","depth":5,"size":17199,"mtime":1795973942,"ext":".swift","loc":0,"imports":[]},{"path":"plugins/read/reader/build.sh","name":"build.sh","type":"file","depth":4,"size":352,"mtime":1795973033,"ext":".sh","loc":8,"imports":[]},{"path":"plugins/read/reader/plugin.json","name":"plugin.json","type":"file","depth":4,"size":652,"mtime":1795974517,"ext":".json","loc":27,"imports":[]},{"path":"plugins/read/reader/README.md","name":"README.md","type":"file","depth":4,"size":4800,"mtime":1795974530,"ext":".md","loc":105,"imports":[]},{"path":"plugins/read/reader/run.command","name":"run.command","type":"file","depth":4,"size":268,"mtime":1795973040,"ext":".command","loc":5,"imports":[]},{"path":"plugins/workbench/equity/core/__init__.py","name":"__init__.py","type":"file","depth":5,"size":24,"mtime":1795886353,"ext":".py","loc":1,"imports":[]},{"path":"plugins/workbench/equity/core/check.py","name":"check.py","type":"file","depth":5,"size":7258,"mtime":1795886353,"ext":".py","loc":162,"imports":[]},{"path":"plugins/workbench/equity/core/ingest.py","name":"ingest.py","type":"file","depth":5,"size":10394,"mtime":1795886353,"ext":".py","loc":311,"imports":[]},{"path":"plugins/workbench/equity/core/mapper.py","name":"mapper.py","type":"file","depth":5,"size":32871,"mtime":1795886353,"ext":".py","loc":785,"imports":[]},{"path":"plugins/workbench/equity/core/ooxml.py","name":"ooxml.py","type":"file","depth":5,"size":8530,"mtime":1795886353,"ext":".py","loc":214,"imports":[]},{"path":"plugins/workbench/equity/core/render.py","name":"render.py","type":"file","depth":5,"size":11203,"mtime":1795886353,"ext":".py","loc":296,"imports":[]},{"path":"plugins/workbench/equity/core/store.py","name":"store.py","type":"file","depth":5,"size":8001,"mtime":1795886353,"ext":".py","loc":244,"imports":[]},{"path":"plugins/workbench/equity/samples/ruifen.deal.json","name":"ruifen.deal.json","type":"file","depth":5,"size":25650,"mtime":1795886353,"ext":".json","loc":358,"imports":[]},{"path":"plugins/workbench/equity/schema/deal-1.0.json","name":"deal-1.0.json","type":"file","depth":5,"size":8777,"mtime":1795886353,"ext":".json","loc":284,"imports":[]},{"path":"plugins/workbench/equity/ui/index.html","name":"index.html","type":"file","depth":5,"size":28901,"mtime":1795886353,"ext":".html","loc":586,"imports":[]},{"path":"plugins/workbench/equity/views/registration.json","name":"registration.json","type":"file","depth":5,"size":6232,"mtime":1795886353,"ext":".json","loc":326,"imports":[]},{"path":"plugins/workbench/equity/plugin.json","name":"plugin.json","type":"file","depth":4,"size":888,"mtime":1795886364,"ext":".json","loc":24,"imports":[]},{"path":"plugins/workbench/equity/README.md","name":"README.md","type":"file","depth":4,"size":5733,"mtime":1795886353,"ext":".md","loc":111,"imports":[]},{"path":"plugins/workbench/equity/rivet.py","name":"rivet.py","type":"file","depth":4,"size":14226,"mtime":1795886353,"ext":".py","loc":352,"imports":["plugins/workbench/equity/core/__init__.py"]},{"path":"plugins/workbench/equity/run.py","name":"run.py","type":"file","depth":4,"size":5855,"mtime":1795875721,"ext":".py","loc":154,"imports":[]},{"path":"plugins/workbench/llmcost/bin/llmcost","name":"llmcost","type":"file","depth":5,"size":282968,"mtime":1795954102,"ext":"","loc":0,"imports":[]},{"path":"plugins/workbench/llmcost/seed/api_prices.csv","name":"api_prices.csv","type":"file","depth":5,"size":3314,"mtime":1795950845,"ext":".csv","loc":0,"imports":[]},{"path":"plugins/workbench/llmcost/seed/local_rigs.csv","name":"local_rigs.csv","type":"file","depth":5,"size":1798,"mtime":1795950845,"ext":".csv","loc":0,"imports":[]},{"path":"plugins/workbench/llmcost/seed/observations_builtin.csv","name":"observations_builtin.csv","type":"file","depth":5,"size":7753,"mtime":1795950845,"ext":".csv","loc":0,"imports":[]},{"path":"plugins/workbench/llmcost/seed/plans.csv","name":"plans.csv","type":"file","depth":5,"size":3605,"mtime":1795950845,"ext":".csv","loc":0,"imports":[]},{"path":"plugins/workbench/llmcost/seed/price_events.csv","name":"price_events.csv","type":"file","depth":5,"size":2512,"mtime":1795950845,"ext":".csv","loc":0,"imports":[]},{"path":"plugins/workbench/llmcost/seed/sources.json","name":"sources.json","type":"file","depth":5,"size":5698,"mtime":1795950845,"ext":".json","loc":146,"imports":[]},{"path":"plugins/workbench/llmcost/Sources/Compute.swift","name":"Compute.swift","type":"file","depth":5,"size":21124,"mtime":1795954094,"ext":".swift","loc":0,"imports":[]},{"path":"plugins/workbench/llmcost/Sources/HTTP.swift","name":"HTTP.swift","type":"file","depth":5,"size":6052,"mtime":1795953846,"ext":".swift","loc":0,"imports":[]},{"path":"plugins/workbench/llmcost/Sources/main.swift","name":"main.swift","type":"file","depth":5,"size":5846,"mtime":1795953856,"ext":".swift","loc":0,"imports":[]},{"path":"plugins/workbench/llmcost/Sources/Store.swift","name":"Store.swift","type":"file","depth":5,"size":6889,"mtime":1795953896,"ext":".swift","loc":0,"imports":[]},{"path":"plugins/workbench/llmcost/web/llmcost_ui.html","name":"llmcost_ui.html","type":"file","depth":5,"size":81629,"mtime":1795447863,"ext":".html","loc":1491,"imports":[]},{"path":"plugins/workbench/llmcost/build.sh","name":"build.sh","type":"file","depth":4,"size":262,"mtime":1795953899,"ext":".sh","loc":8,"imports":[]},{"path":"plugins/workbench/llmcost/plugin.json","name":"plugin.json","type":"file","depth":4,"size":755,"mtime":1795953990,"ext":".json","loc":22,"imports":[]},{"path":"plugins/workbench/llmcost/run.command","name":"run.command","type":"file","depth":4,"size":471,"mtime":1795953978,"ext":".command","loc":8,"imports":[]},{"path":"plugins/workbench/refine/launch.py","name":"launch.py","type":"file","depth":4,"size":1363,"mtime":1795860501,"ext":".py","loc":27,"imports":[]},{"path":"plugins/workbench/refine/plugin.json","name":"plugin.json","type":"file","depth":4,"size":791,"mtime":1795976892,"ext":".json","loc":39,"imports":[]},{"path":"plugins/workbench/refine/README.md","name":"README.md","type":"file","depth":4,"size":1548,"mtime":1795860506,"ext":".md","loc":33,"imports":[]},{"path":"plugins/workbench/refine/run.py","name":"run.py","type":"file","depth":4,"size":5855,"mtime":1795875721,"ext":".py","loc":154,"imports":[]},{"path":"plugins/catalog.json","name":"catalog.json","type":"file","depth":2,"size":3852,"mtime":1796027311,"ext":".json","loc":147,"imports":[]},{"path":"plugins/INVENTORY.md","name":"INVENTORY.md","type":"file","depth":2,"size":3437,"mtime":1795975433,"ext":".md","loc":29,"imports":[]},{"path":"plugins/README.md","name":"README.md","type":"file","depth":2,"size":919,"mtime":1795860561,"ext":".md","loc":23,"imports":["docs/PLUGIN-WORKFLOW.md","plugins/INVENTORY.md"]},{"path":"plugins/store.js","name":"store.js","type":"file","depth":2,"size":3929,"mtime":1796027311,"ext":".js","loc":148,"imports":[]},{"path":"tools/blueprint.py","name":"blueprint.py","type":"file","depth":2,"size":26747,"mtime":1795510461,"ext":".py","loc":712,"imports":[]},{"path":"tools/build_canvas.py","name":"build_canvas.py","type":"file","depth":2,"size":2869,"mtime":1795529015,"ext":".py","loc":82,"imports":[]},{"path":"tools/build_market.py","name":"build_market.py","type":"file","depth":2,"size":2145,"mtime":1795511335,"ext":".py","loc":59,"imports":[]},{"path":"tools/moshan.py","name":"moshan.py","type":"file","depth":2,"size":43045,"mtime":1795529412,"ext":".py","loc":1006,"imports":[]},{"path":"tools/pluginctl.py","name":"pluginctl.py","type":"file","depth":2,"size":48694,"mtime":1796022357,"ext":".py","loc":1153,"imports":[]},{"path":"tools/validate.py","name":"validate.py","type":"file","depth":2,"size":27896,"mtime":1796022346,"ext":".py","loc":638,"imports":[]},{"path":"schema/blueprint.schema.json","name":"blueprint.schema.json","type":"file","depth":2,"size":4519,"mtime":1795510152,"ext":".json","loc":90,"imports":[]},{"path":"schema/card.schema.json","name":"card.schema.json","type":"file","depth":2,"size":2285,"mtime":1796022345,"ext":".json","loc":47,"imports":[]},{"path":"schema/catalog.schema.json","name":"catalog.schema.json","type":"file","depth":2,"size":12533,"mtime":1795529094,"ext":".json","loc":222,"imports":[]},{"path":"schema/moshan.schema.json","name":"moshan.schema.json","type":"file","depth":2,"size":11071,"mtime":1795522218,"ext":".json","loc":247,"imports":[]},{"path":"schema/registry.schema.json","name":"registry.schema.json","type":"file","depth":2,"size":3370,"mtime":1795522205,"ext":".json","loc":64,"imports":[]},{"path":"registry/registry.json","name":"registry.json","type":"file","depth":2,"size":4907,"mtime":1795856761,"ext":".json","loc":205,"imports":[]},{"path":"catalog/moshan-catalog.json","name":"moshan-catalog.json","type":"file","depth":2,"size":111746,"mtime":1795529141,"ext":".json","loc":3341,"imports":[]},{"path":"docs/PLUGIN-CONFORM-PROMPT.md","name":"PLUGIN-CONFORM-PROMPT.md","type":"file","depth":2,"size":17740,"mtime":1796022374,"ext":".md","loc":347,"imports":[]},{"path":"docs/PLUGIN-PROMPT.md","name":"PLUGIN-PROMPT.md","type":"file","depth":2,"size":11886,"mtime":1796022374,"ext":".md","loc":246,"imports":[]},{"path":"docs/PLUGIN-WORKFLOW.md","name":"PLUGIN-WORKFLOW.md","type":"file","depth":2,"size":19838,"mtime":1796022370,"ext":".md","loc":373,"imports":["docs/PLUGIN-PROMPT.md"]},{"path":"arch/data/aibot-200.json","name":"aibot-200.json","type":"file","depth":3,"size":870049,"mtime":1795538801,"ext":".json","loc":1092,"imports":[]},{"path":"arch/doc_img/a_ask.jpg","name":"a_ask.jpg","type":"file","depth":3,"size":99889,"mtime":1795542360,"ext":".jpg","loc":0,"imports":[]},{"path":"arch/doc_img/b_card.jpg","name":"b_card.jpg","type":"file","depth":3,"size":52261,"mtime":1795542605,"ext":".jpg","loc":0,"imports":[]},{"path":"arch/doc_img/c_side.jpg","name":"c_side.jpg","type":"file","depth":3,"size":99908,"mtime":1795542360,"ext":".jpg","loc":0,"imports":[]},{"path":"arch/doc_img/e_full.jpg","name":"e_full.jpg","type":"file","depth":3,"size":201152,"mtime":1795542371,"ext":".jpg","loc":0,"imports":[]},{"path":"arch/doc_img/f_zero.jpg","name":"f_zero.jpg","type":"file","depth":3,"size":74600,"mtime":1795542360,"ext":".jpg","loc":0,"imports":[]},{"path":"arch/doc_img/i_opt.jpg","name":"i_opt.jpg","type":"file","depth":3,"size":49701,"mtime":1795542360,"ext":".jpg","loc":0,"imports":[]},{"path":"arch/doc_img/k_break.jpg","name":"k_break.jpg","type":"file","depth":3,"size":59931,"mtime":1795542427,"ext":".jpg","loc":0,"imports":[]},{"path":"arch/parts/gen.py","name":"gen.py","type":"file","depth":3,"size":1579,"mtime":1795676564,"ext":".py","loc":54,"imports":["arch/parts/seed01.py","arch/parts/seed02.py","arch/parts/seed03.py","arch/parts/seed04.py","arch/parts/seed05.py","arch/parts/seed06.py","arch/parts/seed07.py","arch/parts/seed08.py","arch/parts/seed09.py","arch/parts/seed10.py","arch/parts/seed11.py"]},{"path":"arch/parts/seed01.py","name":"seed01.py","type":"file","depth":3,"size":51056,"mtime":1795536058,"ext":".py","loc":822,"imports":[]},{"path":"arch/parts/seed02.py","name":"seed02.py","type":"file","depth":3,"size":7151,"mtime":1795536113,"ext":".py","loc":112,"imports":["arch/parts/seed01.py"]},{"path":"arch/parts/seed03.py","name":"seed03.py","type":"file","depth":3,"size":4593,"mtime":1795536145,"ext":".py","loc":73,"imports":["arch/parts/seed02.py","arch/parts/seed01.py"]},{"path":"arch/parts/seed04.py","name":"seed04.py","type":"file","depth":3,"size":58403,"mtime":1795539161,"ext":".py","loc":881,"imports":["arch/parts/seed01.py"]},{"path":"arch/parts/seed05.py","name":"seed05.py","type":"file","depth":3,"size":10715,"mtime":1795540874,"ext":".py","loc":139,"imports":["arch/parts/seed01.py"]},{"path":"arch/parts/seed06.py","name":"seed06.py","type":"file","depth":3,"size":29441,"mtime":1795544896,"ext":".py","loc":357,"imports":["arch/parts/seed01.py"]},{"path":"arch/parts/seed07.py","name":"seed07.py","type":"file","depth":3,"size":15546,"mtime":1795579097,"ext":".py","loc":191,"imports":["arch/parts/seed01.py"]},{"path":"arch/parts/seed08.py","name":"seed08.py","type":"file","depth":3,"size":58777,"mtime":1795590093,"ext":".py","loc":773,"imports":["arch/parts/seed01.py"]},{"path":"arch/parts/seed09.py","name":"seed09.py","type":"file","depth":3,"size":9013,"mtime":1795592163,"ext":".py","loc":107,"imports":["arch/parts/seed01.py"]},{"path":"arch/parts/seed10.py","name":"seed10.py","type":"file","depth":3,"size":33230,"mtime":1795676052,"ext":".py","loc":431,"imports":["arch/parts/seed01.py"]},{"path":"arch/parts/seed11.py","name":"seed11.py","type":"file","depth":3,"size":33755,"mtime":1795676551,"ext":".py","loc":441,"imports":["arch/parts/seed01.py"]},{"path":"arch/app.html","name":"app.html","type":"file","depth":2,"size":677233,"mtime":1795857797,"ext":".html","loc":850,"imports":[]},{"path":"arch/app.py","name":"app.py","type":"file","depth":2,"size":2885,"mtime":1795545282,"ext":".py","loc":74,"imports":["arch/match.py","arch/wires.py","arch/base.py"]},{"path":"arch/app.template.html","name":"app.template.html","type":"file","depth":2,"size":384489,"mtime":1795857797,"ext":".html","loc":1864,"imports":[]},{"path":"arch/arch.db","name":"arch.db","type":"file","depth":2,"size":409600,"mtime":1795676582,"ext":".db","loc":0,"imports":[]},{"path":"arch/arch.json","name":"arch.json","type":"file","depth":2,"size":526880,"mtime":1795676570,"ext":".json","loc":3917,"imports":[]},{"path":"arch/base.py","name":"base.py","type":"file","depth":2,"size":13576,"mtime":1795545282,"ext":".py","loc":320,"imports":["arch/match.py","arch/wires.py"]},{"path":"arch/build.py","name":"build.py","type":"file","depth":2,"size":13784,"mtime":1795544912,"ext":".py","loc":340,"imports":[]},{"path":"arch/guide.html","name":"guide.html","type":"file","depth":2,"size":870298,"mtime":1795542655,"ext":".html","loc":139,"imports":[]},{"path":"arch/guide.template.html","name":"guide.template.html","type":"file","depth":2,"size":20288,"mtime":1795542655,"ext":".html","loc":333,"imports":[]},{"path":"arch/make_guide.py","name":"make_guide.py","type":"file","depth":2,"size":1722,"mtime":1795542572,"ext":".py","loc":58,"imports":[]},{"path":"arch/MATCH.md","name":"MATCH.md","type":"file","depth":2,"size":11994,"mtime":1795579149,"ext":".md","loc":183,"imports":[]},{"path":"arch/match.py","name":"match.py","type":"file","depth":2,"size":31975,"mtime":1795676570,"ext":".py","loc":534,"imports":[]},{"path":"arch/planner.html","name":"planner.html","type":"file","depth":2,"size":68234,"mtime":1795545308,"ext":".html","loc":416,"imports":[]},{"path":"arch/planner.template.html","name":"planner.template.html","type":"file","depth":2,"size":22076,"mtime":1795545282,"ext":".html","loc":416,"imports":[]},{"path":"arch/README.md","name":"README.md","type":"file","depth":2,"size":40025,"mtime":1795677374,"ext":".md","loc":593,"imports":[]},{"path":"arch/schema.json","name":"schema.json","type":"file","depth":2,"size":4909,"mtime":1795536035,"ext":".json","loc":101,"imports":[]},{"path":"arch/wires.py","name":"wires.py","type":"file","depth":2,"size":17600,"mtime":1795676564,"ext":".py","loc":284,"imports":[]},{"path":"app/src-tauri/capabilities/default.json","name":"default.json","type":"file","depth":4,"size":324,"mtime":1795981532,"ext":".json","loc":6,"imports":[]},{"path":"app/src-tauri/gen/schemas/acl-manifests.json","name":"acl-manifests.json","type":"file","depth":5,"size":66720,"mtime":1795682537,"ext":".json","loc":1,"imports":[]},{"path":"app/src-tauri/gen/schemas/capabilities.json","name":"capabilities.json","type":"file","depth":5,"size":331,"mtime":1795981536,"ext":".json","loc":1,"imports":[]},{"path":"app/src-tauri/gen/schemas/desktop-schema.json","name":"desktop-schema.json","type":"file","depth":5,"size":117263,"mtime":1795682537,"ext":".json","loc":2316,"imports":[]},{"path":"app/src-tauri/gen/schemas/macOS-schema.json","name":"macOS-schema.json","type":"file","depth":5,"size":117263,"mtime":1795682537,"ext":".json","loc":2316,"imports":[]},{"path":"app/src-tauri/icons/128x128.png","name":"128x128.png","type":"file","depth":4,"size":128266,"mtime":1795682564,"ext":".png","loc":0,"imports":[]},{"path":"app/src-tauri/icons/128x128@2x.png","name":"128x128@2x.png","type":"file","depth":4,"size":128266,"mtime":1795682564,"ext":".png","loc":0,"imports":[]},{"path":"app/src-tauri/icons/32x32.png","name":"32x32.png","type":"file","depth":4,"size":128266,"mtime":1795682564,"ext":".png","loc":0,"imports":[]},{"path":"app/src-tauri/icons/icon.icns","name":"icon.icns","type":"file","depth":4,"size":221486,"mtime":1795682572,"ext":".icns","loc":0,"imports":[]},{"path":"app/src-tauri/icons/icon.png","name":"icon.png","type":"file","depth":4,"size":128266,"mtime":1795682564,"ext":".png","loc":0,"imports":[]},{"path":"app/src-tauri/src/lib.rs","name":"lib.rs","type":"file","depth":4,"size":40658,"mtime":1796010769,"ext":".rs","loc":0,"imports":[]},{"path":"app/src-tauri/src/main.rs","name":"main.rs","type":"file","depth":4,"size":171,"mtime":1795981824,"ext":".rs","loc":0,"imports":[]},{"path":"app/src-tauri/build.rs","name":"build.rs","type":"file","depth":3,"size":39,"mtime":1795681332,"ext":".rs","loc":0,"imports":[]},{"path":"app/src-tauri/Cargo.lock","name":"Cargo.lock","type":"file","depth":3,"size":111088,"mtime":1795682411,"ext":".lock","loc":0,"imports":[]},{"path":"app/src-tauri/Cargo.toml","name":"Cargo.toml","type":"file","depth":3,"size":494,"mtime":1795681319,"ext":".toml","loc":25,"imports":[]},{"path":"app/src-tauri/tauri.conf.json","name":"tauri.conf.json","type":"file","depth":3,"size":1293,"mtime":1795682878,"ext":".json","loc":52,"imports":[]},{"path":"app/tools/gen-catalog.py","name":"gen-catalog.py","type":"file","depth":3,"size":1344,"mtime":1795681522,"ext":".py","loc":38,"imports":[]},{"path":"app/tools/patch-copy.py","name":"patch-copy.py","type":"file","depth":3,"size":24545,"mtime":1795693248,"ext":".py","loc":325,"imports":[]},{"path":"app/tools/patch-copy2.py","name":"patch-copy2.py","type":"file","depth":3,"size":2712,"mtime":1795693284,"ext":".py","loc":61,"imports":[]},{"path":"app/tools/push-api.py","name":"push-api.py","type":"file","depth":3,"size":4291,"mtime":1795694937,"ext":".py","loc":126,"imports":[]},{"path":"app/ui/data/catalog.js","name":"catalog.js","type":"file","depth":4,"size":437073,"mtime":1795861040,"ext":".js","loc":28,"imports":[]},{"path":"app/ui/data/catalog.json","name":"catalog.json","type":"file","depth":4,"size":536346,"mtime":1795861040,"ext":".json","loc":7354,"imports":[]},{"path":"app/ui/data/plugins.js","name":"plugins.js","type":"file","depth":4,"size":3919,"mtime":1796027311,"ext":".js","loc":148,"imports":[]},{"path":"app/ui/js/lib/bridge.js","name":"bridge.js","type":"file","depth":5,"size":11927,"mtime":1795945534,"ext":".js","loc":328,"imports":[]},{"path":"app/ui/js/lib/dom.js","name":"dom.js","type":"file","depth":5,"size":3017,"mtime":1795681542,"ext":".js","loc":99,"imports":[]},{"path":"app/ui/js/lib/draft.js","name":"draft.js","type":"file","depth":5,"size":2245,"mtime":1795693602,"ext":".js","loc":66,"imports":["app/ui/js/store.js","app/ui/js/components.js","app/ui/js/lib/hub.js"]},{"path":"app/ui/js/lib/estimate.js","name":"estimate.js","type":"file","depth":5,"size":8177,"mtime":1795695450,"ext":".js","loc":225,"imports":["app/ui/data/catalog.js"]},{"path":"app/ui/js/lib/exportMd.js","name":"exportMd.js","type":"file","depth":5,"size":4435,"mtime":1795693536,"ext":".js","loc":108,"imports":["app/ui/js/lib/dom.js","app/ui/js/components.js","app/ui/data/catalog.js","app/ui/js/lib/hub.js","app/ui/js/lib/wire.js"]},{"path":"app/ui/js/lib/hub.js","name":"hub.js","type":"file","depth":5,"size":11130,"mtime":1795687931,"ext":".js","loc":236,"imports":["app/ui/data/catalog.js"]},{"path":"app/ui/js/lib/need.js","name":"need.js","type":"file","depth":5,"size":8252,"mtime":1795693602,"ext":".js","loc":239,"imports":["app/ui/data/catalog.js","app/ui/js/lib/hub.js","app/ui/js/lib/wire.js"]},{"path":"app/ui/js/lib/pack.js","name":"pack.js","type":"file","depth":5,"size":16271,"mtime":1795696223,"ext":".js","loc":307,"imports":["app/ui/js/lib/hub.js","app/ui/js/lib/proto.js","app/ui/js/lib/exportMd.js","app/ui/js/lib/zip.js","app/ui/js/lib/estimate.js"]},{"path":"app/ui/js/lib/proto.js","name":"proto.js","type":"file","depth":5,"size":48703,"mtime":1795693577,"ext":".js","loc":817,"imports":["app/ui/data/catalog.js","app/ui/js/lib/hub.js","app/ui/js/lib/wire.js"]},{"path":"app/ui/js/lib/wire.js","name":"wire.js","type":"file","depth":5,"size":7496,"mtime":1795693602,"ext":".js","loc":191,"imports":["app/ui/data/catalog.js"]},{"path":"app/ui/js/lib/zip.js","name":"zip.js","type":"file","depth":5,"size":3332,"mtime":1795686513,"ext":".js","loc":97,"imports":[]},{"path":"app/ui/js/views/bench.js","name":"bench.js","type":"file","depth":5,"size":9168,"mtime":1795892180,"ext":".js","loc":271,"imports":["app/ui/js/lib/dom.js","app/ui/js/components.js","app/ui/js/icons.js","app/ui/js/lib/bridge.js"]},{"path":"app/ui/js/views/build.js","name":"build.js","type":"file","depth":5,"size":12249,"mtime":1795693621,"ext":".js","loc":408,"imports":["app/ui/js/lib/dom.js","app/ui/js/icons.js","app/ui/js/components.js","app/ui/data/catalog.js","app/ui/js/lib/hub.js","app/ui/js/store.js","app/ui/js/router.js"]},{"path":"app/ui/js/views/confirm.js","name":"confirm.js","type":"file","depth":5,"size":13659,"mtime":1795695724,"ext":".js","loc":454,"imports":["app/ui/js/lib/dom.js","app/ui/js/icons.js","app/ui/js/components.js","app/ui/data/catalog.js","app/ui/js/lib/hub.js","app/ui/js/lib/wire.js","app/ui/js/lib/exportMd.js","app/ui/js/lib/estimate.js","app/ui/js/store.js","app/ui/js/router.js"]},{"path":"app/ui/js/views/done.js","name":"done.js","type":"file","depth":5,"size":11673,"mtime":1795696258,"ext":".js","loc":293,"imports":["app/ui/js/lib/dom.js","app/ui/js/icons.js","app/ui/js/components.js","app/ui/data/catalog.js","app/ui/js/lib/hub.js","app/ui/js/lib/wire.js","app/ui/js/lib/exportMd.js","app/ui/js/lib/draft.js","app/ui/js/lib/estimate.js","app/ui/js/store.js","app/ui/js/router.js"]},{"path":"app/ui/js/views/drafts.js","name":"drafts.js","type":"file","depth":5,"size":6866,"mtime":1795891704,"ext":".js","loc":202,"imports":["app/ui/js/lib/dom.js","app/ui/js/icons.js","app/ui/js/components.js","app/ui/js/lib/draft.js","app/ui/js/lib/hub.js","app/ui/js/store.js","app/ui/js/router.js","app/ui/js/views/bench.js","app/ui/js/views/rail.js"]},{"path":"app/ui/js/views/flow-rail.js","name":"flow-rail.js","type":"file","depth":5,"size":9093,"mtime":1795891697,"ext":".js","loc":221,"imports":["app/ui/js/lib/dom.js","app/ui/js/icons.js","app/ui/js/components.js","app/ui/js/store.js","app/ui/js/router.js","app/ui/js/lib/hub.js"]},{"path":"app/ui/js/views/flow.js","name":"flow.js","type":"file","depth":5,"size":3138,"mtime":1795891697,"ext":".js","loc":76,"imports":["app/ui/js/lib/dom.js","app/ui/js/views/bench.js","app/ui/js/views/flow-rail.js","app/ui/js/router.js"]},{"path":"app/ui/js/views/home.js","name":"home.js","type":"file","depth":5,"size":7371,"mtime":1795891697,"ext":".js","loc":199,"imports":["app/ui/js/lib/dom.js","app/ui/js/icons.js","app/ui/js/components.js","app/ui/js/store.js","app/ui/data/catalog.js","app/ui/js/router.js","app/ui/js/views/bench.js","app/ui/js/views/rail.js","app/ui/js/lib/hub.js","app/ui/js/lib/draft.js"]},{"path":"app/ui/js/views/maker.js","name":"maker.js","type":"file","depth":5,"size":14922,"mtime":1795975031,"ext":".js","loc":360,"imports":["app/ui/js/lib/dom.js","app/ui/js/components.js","app/ui/js/icons.js","app/ui/js/lib/bridge.js","app/ui/js/views/nav-list.js","app/ui/js/views/bench.js","app/ui/js/views/warehouse.js"]},{"path":"app/ui/js/views/nav-list.js","name":"nav-list.js","type":"file","depth":5,"size":13936,"mtime":1795979178,"ext":".js","loc":388,"imports":["app/ui/js/lib/dom.js","app/ui/js/components.js","app/ui/js/icons.js","app/ui/js/lib/bridge.js","app/ui/js/store.js"]},{"path":"app/ui/js/views/need.js","name":"need.js","type":"file","depth":5,"size":11502,"mtime":1795696249,"ext":".js","loc":318,"imports":["app/ui/js/lib/dom.js","app/ui/js/icons.js","app/ui/js/components.js","app/ui/js/lib/estimate.js","app/ui/js/lib/need.js","app/ui/js/lib/hub.js","app/ui/js/lib/wire.js","app/ui/js/store.js","app/ui/js/router.js"]},{"path":"app/ui/js/views/pack.js","name":"pack.js","type":"file","depth":5,"size":10667,"mtime":1795861040,"ext":".js","loc":273,"imports":["app/ui/js/lib/dom.js","app/ui/js/icons.js","app/ui/js/components.js","app/ui/js/lib/hub.js","app/ui/js/lib/wire.js","app/ui/js/lib/pack.js","app/ui/js/lib/estimate.js","app/ui/js/lib/zip.js","app/ui/js/lib/bridge.js","app/ui/js/lib/exportMd.js","app/ui/js/store.js","app/ui/js/router.js"]},{"path":"app/ui/js/views/packs.js","name":"packs.js","type":"file","depth":5,"size":13212,"mtime":1795696121,"ext":".js","loc":412,"imports":["app/ui/js/lib/dom.js","app/ui/js/icons.js","app/ui/js/components.js","app/ui/data/catalog.js","app/ui/js/lib/hub.js","app/ui/js/lib/estimate.js","app/ui/js/store.js","app/ui/js/router.js"]},{"path":"app/ui/js/views/plans.js","name":"plans.js","type":"file","depth":5,"size":11387,"mtime":1795696241,"ext":".js","loc":360,"imports":["app/ui/js/lib/dom.js","app/ui/js/icons.js","app/ui/js/components.js","app/ui/data/catalog.js","app/ui/js/lib/hub.js","app/ui/js/lib/estimate.js","app/ui/js/store.js","app/ui/js/router.js"]},{"path":"app/ui/js/views/plugins.js","name":"plugins.js","type":"file","depth":5,"size":21171,"mtime":1795946057,"ext":".js","loc":535,"imports":["app/ui/data/plugins.js","app/ui/js/lib/dom.js","app/ui/js/components.js","app/ui/js/icons.js","app/ui/js/lib/bridge.js","app/ui/js/views/bench.js","app/ui/js/views/rail.js"]},{"path":"app/ui/js/views/rail.js","name":"rail.js","type":"file","depth":5,"size":4657,"mtime":1795891697,"ext":".js","loc":153,"imports":["app/ui/js/lib/dom.js","app/ui/js/icons.js","app/ui/js/components.js","app/ui/js/store.js"]},{"path":"app/ui/js/views/refine.js","name":"refine.js","type":"file","depth":5,"size":4395,"mtime":1795963094,"ext":".js","loc":119,"imports":["app/ui/js/lib/dom.js","app/ui/js/components.js","app/ui/js/lib/bridge.js","app/ui/js/views/bench.js"]},{"path":"app/ui/js/views/scenes.js","name":"scenes.js","type":"file","depth":5,"size":7427,"mtime":1795891697,"ext":".js","loc":206,"imports":["app/ui/js/lib/dom.js","app/ui/js/icons.js","app/ui/js/components.js","app/ui/data/catalog.js","app/ui/js/lib/hub.js","app/ui/js/lib/bridge.js","app/ui/js/router.js","app/ui/js/store.js","app/ui/js/views/bench.js","app/ui/js/views/rail.js"]},{"path":"app/ui/js/views/style.js","name":"style.js","type":"file","depth":5,"size":10075,"mtime":1795693602,"ext":".js","loc":309,"imports":["app/ui/js/lib/dom.js","app/ui/js/icons.js","app/ui/js/components.js","app/ui/data/catalog.js","app/ui/js/lib/hub.js","app/ui/js/store.js","app/ui/js/router.js"]},{"path":"app/ui/js/views/toolbox.js","name":"toolbox.js","type":"file","depth":5,"size":26096,"mtime":1795979592,"ext":".js","loc":662,"imports":["app/ui/js/lib/dom.js","app/ui/js/components.js","app/ui/js/icons.js","app/ui/js/lib/bridge.js","app/ui/js/views/nav-list.js","app/ui/js/views/bench.js"]},{"path":"app/ui/js/views/trial.js","name":"trial.js","type":"file","depth":5,"size":5176,"mtime":1795693440,"ext":".js","loc":142,"imports":["app/ui/js/lib/dom.js","app/ui/js/icons.js","app/ui/js/components.js","app/ui/js/lib/hub.js","app/ui/js/lib/wire.js","app/ui/js/lib/proto.js","app/ui/js/store.js","app/ui/js/router.js"]},{"path":"app/ui/js/views/warehouse.js","name":"warehouse.js","type":"file","depth":5,"size":16548,"mtime":1795975020,"ext":".js","loc":434,"imports":["app/ui/data/plugins.js","app/ui/js/lib/dom.js","app/ui/js/components.js","app/ui/js/icons.js","app/ui/js/lib/bridge.js"]},{"path":"app/ui/js/views/wip.js","name":"wip.js","type":"file","depth":5,"size":1506,"mtime":1795693621,"ext":".js","loc":42,"imports":["app/ui/js/lib/dom.js","app/ui/js/icons.js","app/ui/js/components.js","app/ui/data/catalog.js","app/ui/js/router.js"]},{"path":"app/ui/js/views/wire.js","name":"wire.js","type":"file","depth":5,"size":13181,"mtime":1795693602,"ext":".js","loc":410,"imports":["app/ui/js/lib/dom.js","app/ui/js/icons.js","app/ui/js/components.js","app/ui/data/catalog.js","app/ui/js/lib/hub.js","app/ui/js/lib/wire.js","app/ui/js/store.js","app/ui/js/router.js"]},{"path":"app/ui/js/components.js","name":"components.js","type":"file","depth":4,"size":5089,"mtime":1795685925,"ext":".js","loc":164,"imports":["app/ui/js/lib/dom.js","app/ui/js/icons.js"]},{"path":"app/ui/js/icons.js","name":"icons.js","type":"file","depth":4,"size":3033,"mtime":1795682033,"ext":".js","loc":49,"imports":["app/ui/data/catalog.js"]},{"path":"app/ui/js/main.js","name":"main.js","type":"file","depth":4,"size":19889,"mtime":1795978910,"ext":".js","loc":566,"imports":["app/ui/js/lib/dom.js","app/ui/js/icons.js","app/ui/js/components.js","app/ui/js/store.js","app/ui/js/router.js","app/ui/js/lib/bridge.js","app/ui/js/repo.js","app/ui/js/lib/draft.js","app/ui/js/lib/exportMd.js","app/ui/data/catalog.js","app/ui/js/views/home.js","app/ui/js/views/scenes.js","app/ui/js/views/style.js","app/ui/js/views/packs.js","app/ui/js/views/plans.js","app/ui/js/views/wire.js","app/ui/js/views/confirm.js","app/ui/js/views/build.js","app/ui/js/views/done.js","app/ui/js/views/need.js","app/ui/js/views/drafts.js","app/ui/js/views/trial.js","app/ui/js/views/pack.js","app/ui/js/views/wip.js"]},{"path":"app/ui/js/repo.js","name":"repo.js","type":"file","depth":4,"size":7291,"mtime":1795857811,"ext":".js","loc":210,"imports":["app/ui/js/lib/dom.js","app/ui/js/icons.js","app/ui/js/components.js","app/ui/js/lib/bridge.js"]},{"path":"app/ui/js/router.js","name":"router.js","type":"file","depth":4,"size":2018,"mtime":1795891362,"ext":".js","loc":67,"imports":[]},{"path":"app/ui/js/store.js","name":"store.js","type":"file","depth":4,"size":2197,"mtime":1795695373,"ext":".js","loc":71,"imports":["app/ui/js/lib/bridge.js"]},{"path":"app/ui/styles/app.css","name":"app.css","type":"file","depth":4,"size":113049,"mtime":1795978922,"ext":".css","loc":3365,"imports":[]},{"path":"app/ui/styles/base.css","name":"base.css","type":"file","depth":4,"size":5268,"mtime":1795681826,"ext":".css","loc":188,"imports":[]},{"path":"app/ui/styles/components.css","name":"components.css","type":"file","depth":4,"size":17319,"mtime":1795686074,"ext":".css","loc":505,"imports":[]},{"path":"app/ui/styles/tokens.css","name":"tokens.css","type":"file","depth":4,"size":6133,"mtime":1795681407,"ext":".css","loc":221,"imports":[]},{"path":"app/ui/design.html","name":"design.html","type":"file","depth":3,"size":12309,"mtime":1795682376,"ext":".html","loc":222,"imports":["app/ui/styles/tokens.css","app/ui/styles/base.css","app/ui/styles/components.css"]},{"path":"app/ui/index.html","name":"index.html","type":"file","depth":3,"size":586,"mtime":1795681817,"ext":".html","loc":17,"imports":["app/ui/styles/tokens.css","app/ui/styles/base.css","app/ui/styles/components.css","app/ui/styles/app.css","app/ui/js/main.js"]},{"path":"app/DESIGN.md","name":"DESIGN.md","type":"file","depth":2,"size":15759,"mtime":1795696302,"ext":".md","loc":330,"imports":[]},{"path":"app/README.md","name":"README.md","type":"file","depth":2,"size":20849,"mtime":1795892107,"ext":".md","loc":306,"imports":["docs/PLUGIN-WORKFLOW.md"]},{"path":"examples/blueprint-gap.json","name":"blueprint-gap.json","type":"file","depth":2,"size":657,"mtime":1795510186,"ext":".json","loc":22,"imports":[]},{"path":"examples/blueprint-knowledge.json","name":"blueprint-knowledge.json","type":"file","depth":2,"size":2262,"mtime":1795510186,"ext":".json","loc":65,"imports":[]},{"path":"examples/blueprint-media.json","name":"blueprint-media.json","type":"file","depth":2,"size":1975,"mtime":1795510186,"ext":".json","loc":73,"imports":[]},{"path":"examples/generated-daily-digest.moshan.json","name":"generated-daily-digest.moshan.json","type":"file","depth":2,"size":6821,"mtime":1795522231,"ext":".json","loc":313,"imports":[]},{"path":"examples/generated-media-auto.moshan.json","name":"generated-media-auto.moshan.json","type":"file","depth":2,"size":5053,"mtime":1795522231,"ext":".json","loc":229,"imports":[]},{"path":"examples/llmcost.moshan.json","name":"llmcost.moshan.json","type":"file","depth":2,"size":1602,"mtime":1795522244,"ext":".json","loc":43,"imports":[]},{"path":"examples/media-stack.moshan.json","name":"media-stack.moshan.json","type":"file","depth":2,"size":3796,"mtime":1795522244,"ext":".json","loc":95,"imports":[]},{"path":"examples/moshan-plugins.json","name":"moshan-plugins.json","type":"file","depth":2,"size":3237,"mtime":1795522323,"ext":".json","loc":87,"imports":[]},{"path":"examples/siyuan-remote.moshan.json","name":"siyuan-remote.moshan.json","type":"file","depth":2,"size":1284,"mtime":1795522244,"ext":".json","loc":37,"imports":[]}],"edges":[{"source":"plugins/workbench/equity/rivet.py","target":"plugins/workbench/equity/core/__init__.py","kind":"EXTRACTED","weight":1},{"source":"plugins/README.md","target":"docs/PLUGIN-WORKFLOW.md","kind":"EXTRACTED","weight":1},{"source":"plugins/README.md","target":"plugins/INVENTORY.md","kind":"EXTRACTED","weight":1},{"source":"docs/PLUGIN-WORKFLOW.md","target":"docs/PLUGIN-PROMPT.md","kind":"EXTRACTED","weight":1},{"source":"arch/parts/gen.py","target":"arch/parts/seed01.py","kind":"EXTRACTED","weight":1},{"source":"arch/parts/gen.py","target":"arch/parts/seed02.py","kind":"EXTRACTED","weight":1},{"source":"arch/parts/gen.py","target":"arch/parts/seed03.py","kind":"EXTRACTED","weight":1},{"source":"arch/parts/gen.py","target":"arch/parts/seed04.py","kind":"EXTRACTED","weight":1},{"source":"arch/parts/gen.py","target":"arch/parts/seed05.py","kind":"EXTRACTED","weight":1},{"source":"arch/parts/gen.py","target":"arch/parts/seed06.py","kind":"EXTRACTED","weight":1},{"source":"arch/parts/gen.py","target":"arch/parts/seed07.py","kind":"EXTRACTED","weight":1},{"source":"arch/parts/gen.py","target":"arch/parts/seed08.py","kind":"EXTRACTED","weight":1},{"source":"arch/parts/gen.py","target":"arch/parts/seed09.py","kind":"EXTRACTED","weight":1},{"source":"arch/parts/gen.py","target":"arch/parts/seed10.py","kind":"EXTRACTED","weight":1},{"source":"arch/parts/gen.py","target":"arch/parts/seed11.py","kind":"EXTRACTED","weight":1},{"source":"arch/parts/seed02.py","target":"arch/parts/seed01.py","kind":"EXTRACTED","weight":1},{"source":"arch/parts/seed03.py","target":"arch/parts/seed02.py","kind":"EXTRACTED","weight":1},{"source":"arch/parts/seed03.py","target":"arch/parts/seed01.py","kind":"EXTRACTED","weight":1},{"source":"arch/parts/seed04.py","target":"arch/parts/seed01.py","kind":"EXTRACTED","weight":1},{"source":"arch/parts/seed05.py","target":"arch/parts/seed01.py","kind":"EXTRACTED","weight":1},{"source":"arch/parts/seed06.py","target":"arch/parts/seed01.py","kind":"EXTRACTED","weight":1},{"source":"arch/parts/seed07.py","target":"arch/parts/seed01.py","kind":"EXTRACTED","weight":1},{"source":"arch/parts/seed08.py","target":"arch/parts/seed01.py","kind":"EXTRACTED","weight":1},{"source":"arch/parts/seed09.py","target":"arch/parts/seed01.py","kind":"EXTRACTED","weight":1},{"source":"arch/parts/seed10.py","target":"arch/parts/seed01.py","kind":"EXTRACTED","weight":1},{"source":"arch/parts/seed11.py","target":"arch/parts/seed01.py","kind":"EXTRACTED","weight":1},{"source":"arch/app.py","target":"arch/match.py","kind":"EXTRACTED","weight":1},{"source":"arch/app.py","target":"arch/wires.py","kind":"EXTRACTED","weight":1},{"source":"arch/app.py","target":"arch/base.py","kind":"EXTRACTED","weight":1},{"source":"arch/base.py","target":"arch/match.py","kind":"EXTRACTED","weight":1},{"source":"arch/base.py","target":"arch/wires.py","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/lib/draft.js","target":"app/ui/js/store.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/lib/draft.js","target":"app/ui/js/components.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/lib/draft.js","target":"app/ui/js/lib/hub.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/lib/estimate.js","target":"app/ui/data/catalog.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/lib/exportMd.js","target":"app/ui/js/lib/dom.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/lib/exportMd.js","target":"app/ui/js/components.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/lib/exportMd.js","target":"app/ui/data/catalog.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/lib/exportMd.js","target":"app/ui/js/lib/hub.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/lib/exportMd.js","target":"app/ui/js/lib/wire.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/lib/hub.js","target":"app/ui/data/catalog.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/lib/need.js","target":"app/ui/data/catalog.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/lib/need.js","target":"app/ui/js/lib/hub.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/lib/need.js","target":"app/ui/js/lib/wire.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/lib/pack.js","target":"app/ui/js/lib/hub.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/lib/pack.js","target":"app/ui/js/lib/proto.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/lib/pack.js","target":"app/ui/js/lib/exportMd.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/lib/pack.js","target":"app/ui/js/lib/zip.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/lib/pack.js","target":"app/ui/js/lib/estimate.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/lib/proto.js","target":"app/ui/data/catalog.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/lib/proto.js","target":"app/ui/js/lib/hub.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/lib/proto.js","target":"app/ui/js/lib/wire.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/lib/wire.js","target":"app/ui/data/catalog.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/bench.js","target":"app/ui/js/lib/dom.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/bench.js","target":"app/ui/js/components.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/bench.js","target":"app/ui/js/icons.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/bench.js","target":"app/ui/js/lib/bridge.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/build.js","target":"app/ui/js/lib/dom.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/build.js","target":"app/ui/js/icons.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/build.js","target":"app/ui/js/components.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/build.js","target":"app/ui/data/catalog.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/build.js","target":"app/ui/js/lib/hub.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/build.js","target":"app/ui/js/store.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/build.js","target":"app/ui/js/router.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/confirm.js","target":"app/ui/js/lib/dom.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/confirm.js","target":"app/ui/js/icons.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/confirm.js","target":"app/ui/js/components.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/confirm.js","target":"app/ui/data/catalog.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/confirm.js","target":"app/ui/js/lib/hub.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/confirm.js","target":"app/ui/js/lib/wire.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/confirm.js","target":"app/ui/js/lib/exportMd.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/confirm.js","target":"app/ui/js/lib/estimate.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/confirm.js","target":"app/ui/js/store.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/confirm.js","target":"app/ui/js/router.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/done.js","target":"app/ui/js/lib/dom.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/done.js","target":"app/ui/js/icons.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/done.js","target":"app/ui/js/components.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/done.js","target":"app/ui/data/catalog.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/done.js","target":"app/ui/js/lib/hub.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/done.js","target":"app/ui/js/lib/wire.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/done.js","target":"app/ui/js/lib/exportMd.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/done.js","target":"app/ui/js/lib/draft.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/done.js","target":"app/ui/js/lib/estimate.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/done.js","target":"app/ui/js/store.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/done.js","target":"app/ui/js/router.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/drafts.js","target":"app/ui/js/lib/dom.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/drafts.js","target":"app/ui/js/icons.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/drafts.js","target":"app/ui/js/components.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/drafts.js","target":"app/ui/js/lib/draft.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/drafts.js","target":"app/ui/js/lib/hub.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/drafts.js","target":"app/ui/js/store.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/drafts.js","target":"app/ui/js/router.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/drafts.js","target":"app/ui/js/views/bench.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/drafts.js","target":"app/ui/js/views/rail.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/flow-rail.js","target":"app/ui/js/lib/dom.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/flow-rail.js","target":"app/ui/js/icons.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/flow-rail.js","target":"app/ui/js/components.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/flow-rail.js","target":"app/ui/js/store.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/flow-rail.js","target":"app/ui/js/router.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/flow-rail.js","target":"app/ui/js/lib/hub.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/flow.js","target":"app/ui/js/lib/dom.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/flow.js","target":"app/ui/js/views/bench.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/flow.js","target":"app/ui/js/views/flow-rail.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/flow.js","target":"app/ui/js/router.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/home.js","target":"app/ui/js/lib/dom.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/home.js","target":"app/ui/js/icons.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/home.js","target":"app/ui/js/components.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/home.js","target":"app/ui/js/store.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/home.js","target":"app/ui/data/catalog.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/home.js","target":"app/ui/js/router.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/home.js","target":"app/ui/js/views/bench.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/home.js","target":"app/ui/js/views/rail.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/home.js","target":"app/ui/js/lib/hub.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/home.js","target":"app/ui/js/lib/draft.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/maker.js","target":"app/ui/js/lib/dom.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/maker.js","target":"app/ui/js/components.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/maker.js","target":"app/ui/js/icons.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/maker.js","target":"app/ui/js/lib/bridge.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/maker.js","target":"app/ui/js/views/nav-list.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/maker.js","target":"app/ui/js/views/bench.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/maker.js","target":"app/ui/js/views/warehouse.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/nav-list.js","target":"app/ui/js/lib/dom.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/nav-list.js","target":"app/ui/js/components.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/nav-list.js","target":"app/ui/js/icons.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/nav-list.js","target":"app/ui/js/lib/bridge.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/nav-list.js","target":"app/ui/js/store.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/need.js","target":"app/ui/js/lib/dom.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/need.js","target":"app/ui/js/icons.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/need.js","target":"app/ui/js/components.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/need.js","target":"app/ui/js/lib/estimate.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/need.js","target":"app/ui/js/lib/need.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/need.js","target":"app/ui/js/lib/hub.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/need.js","target":"app/ui/js/lib/wire.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/need.js","target":"app/ui/js/store.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/need.js","target":"app/ui/js/router.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/pack.js","target":"app/ui/js/lib/dom.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/pack.js","target":"app/ui/js/icons.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/pack.js","target":"app/ui/js/components.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/pack.js","target":"app/ui/js/lib/hub.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/pack.js","target":"app/ui/js/lib/wire.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/pack.js","target":"app/ui/js/lib/pack.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/pack.js","target":"app/ui/js/lib/estimate.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/pack.js","target":"app/ui/js/lib/zip.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/pack.js","target":"app/ui/js/lib/bridge.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/pack.js","target":"app/ui/js/lib/exportMd.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/pack.js","target":"app/ui/js/store.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/pack.js","target":"app/ui/js/router.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/packs.js","target":"app/ui/js/lib/dom.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/packs.js","target":"app/ui/js/icons.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/packs.js","target":"app/ui/js/components.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/packs.js","target":"app/ui/data/catalog.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/packs.js","target":"app/ui/js/lib/hub.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/packs.js","target":"app/ui/js/lib/estimate.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/packs.js","target":"app/ui/js/store.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/packs.js","target":"app/ui/js/router.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/plans.js","target":"app/ui/js/lib/dom.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/plans.js","target":"app/ui/js/icons.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/plans.js","target":"app/ui/js/components.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/plans.js","target":"app/ui/data/catalog.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/plans.js","target":"app/ui/js/lib/hub.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/plans.js","target":"app/ui/js/lib/estimate.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/plans.js","target":"app/ui/js/store.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/plans.js","target":"app/ui/js/router.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/plugins.js","target":"app/ui/data/plugins.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/plugins.js","target":"app/ui/js/lib/dom.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/plugins.js","target":"app/ui/js/components.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/plugins.js","target":"app/ui/js/icons.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/plugins.js","target":"app/ui/js/lib/bridge.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/plugins.js","target":"app/ui/js/views/bench.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/plugins.js","target":"app/ui/js/views/rail.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/rail.js","target":"app/ui/js/lib/dom.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/rail.js","target":"app/ui/js/icons.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/rail.js","target":"app/ui/js/components.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/rail.js","target":"app/ui/js/store.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/refine.js","target":"app/ui/js/lib/dom.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/refine.js","target":"app/ui/js/components.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/refine.js","target":"app/ui/js/lib/bridge.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/refine.js","target":"app/ui/js/views/bench.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/scenes.js","target":"app/ui/js/lib/dom.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/scenes.js","target":"app/ui/js/icons.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/scenes.js","target":"app/ui/js/components.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/scenes.js","target":"app/ui/data/catalog.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/scenes.js","target":"app/ui/js/lib/hub.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/scenes.js","target":"app/ui/js/lib/bridge.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/scenes.js","target":"app/ui/js/router.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/scenes.js","target":"app/ui/js/store.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/scenes.js","target":"app/ui/js/views/bench.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/scenes.js","target":"app/ui/js/views/rail.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/style.js","target":"app/ui/js/lib/dom.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/style.js","target":"app/ui/js/icons.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/style.js","target":"app/ui/js/components.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/style.js","target":"app/ui/data/catalog.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/style.js","target":"app/ui/js/lib/hub.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/style.js","target":"app/ui/js/store.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/style.js","target":"app/ui/js/router.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/toolbox.js","target":"app/ui/js/lib/dom.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/toolbox.js","target":"app/ui/js/components.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/toolbox.js","target":"app/ui/js/icons.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/toolbox.js","target":"app/ui/js/lib/bridge.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/toolbox.js","target":"app/ui/js/views/nav-list.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/toolbox.js","target":"app/ui/js/views/bench.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/trial.js","target":"app/ui/js/lib/dom.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/trial.js","target":"app/ui/js/icons.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/trial.js","target":"app/ui/js/components.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/trial.js","target":"app/ui/js/lib/hub.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/trial.js","target":"app/ui/js/lib/wire.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/trial.js","target":"app/ui/js/lib/proto.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/trial.js","target":"app/ui/js/store.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/trial.js","target":"app/ui/js/router.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/warehouse.js","target":"app/ui/data/plugins.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/warehouse.js","target":"app/ui/js/lib/dom.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/warehouse.js","target":"app/ui/js/components.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/warehouse.js","target":"app/ui/js/icons.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/warehouse.js","target":"app/ui/js/lib/bridge.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/wip.js","target":"app/ui/js/lib/dom.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/wip.js","target":"app/ui/js/icons.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/wip.js","target":"app/ui/js/components.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/wip.js","target":"app/ui/data/catalog.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/wip.js","target":"app/ui/js/router.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/wire.js","target":"app/ui/js/lib/dom.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/wire.js","target":"app/ui/js/icons.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/wire.js","target":"app/ui/js/components.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/wire.js","target":"app/ui/data/catalog.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/wire.js","target":"app/ui/js/lib/hub.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/wire.js","target":"app/ui/js/lib/wire.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/wire.js","target":"app/ui/js/store.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/views/wire.js","target":"app/ui/js/router.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/components.js","target":"app/ui/js/lib/dom.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/components.js","target":"app/ui/js/icons.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/icons.js","target":"app/ui/data/catalog.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/main.js","target":"app/ui/js/lib/dom.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/main.js","target":"app/ui/js/icons.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/main.js","target":"app/ui/js/components.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/main.js","target":"app/ui/js/store.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/main.js","target":"app/ui/js/router.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/main.js","target":"app/ui/js/lib/bridge.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/main.js","target":"app/ui/js/repo.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/main.js","target":"app/ui/js/lib/draft.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/main.js","target":"app/ui/js/lib/exportMd.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/main.js","target":"app/ui/data/catalog.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/main.js","target":"app/ui/js/views/home.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/main.js","target":"app/ui/js/views/scenes.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/main.js","target":"app/ui/js/views/style.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/main.js","target":"app/ui/js/views/packs.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/main.js","target":"app/ui/js/views/plans.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/main.js","target":"app/ui/js/views/wire.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/main.js","target":"app/ui/js/views/confirm.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/main.js","target":"app/ui/js/views/build.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/main.js","target":"app/ui/js/views/done.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/main.js","target":"app/ui/js/views/need.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/main.js","target":"app/ui/js/views/drafts.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/main.js","target":"app/ui/js/views/trial.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/main.js","target":"app/ui/js/views/pack.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/main.js","target":"app/ui/js/views/wip.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/repo.js","target":"app/ui/js/lib/dom.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/repo.js","target":"app/ui/js/icons.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/repo.js","target":"app/ui/js/components.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/repo.js","target":"app/ui/js/lib/bridge.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/js/store.js","target":"app/ui/js/lib/bridge.js","kind":"EXTRACTED","weight":1},{"source":"app/ui/design.html","target":"app/ui/styles/tokens.css","kind":"EXTRACTED","weight":1},{"source":"app/ui/design.html","target":"app/ui/styles/base.css","kind":"EXTRACTED","weight":1},{"source":"app/ui/design.html","target":"app/ui/styles/components.css","kind":"EXTRACTED","weight":1},{"source":"app/ui/index.html","target":"app/ui/styles/tokens.css","kind":"EXTRACTED","weight":1},{"source":"app/ui/index.html","target":"app/ui/styles/base.css","kind":"EXTRACTED","weight":1},{"source":"app/ui/index.html","target":"app/ui/styles/components.css","kind":"EXTRACTED","weight":1},{"source":"app/ui/index.html","target":"app/ui/styles/app.css","kind":"EXTRACTED","weight":1},{"source":"app/ui/index.html","target":"app/ui/js/main.js","kind":"EXTRACTED","weight":1},{"source":"app/README.md","target":"docs/PLUGIN-WORKFLOW.md","kind":"EXTRACTED","weight":1}],"meta":{"files":191,"dirs":47,"bytes":9214494}}</script>
+
+<script>
+/* ============================================================
+   卷宗 Folder Atlas — 单文件预览
+   参考 12 个开源项目的「能力」重写实现，无第三方依赖、无网络请求。
+   ============================================================ */
+"use strict";
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+const COMM_COLORS = ["#B4472E", "#2F6F5E", "#3A5A8C", "#A8741A", "#6A5390", "#3E7C8A", "#8C5A3A", "#4E6B33"];
+const KIND_COLORS = { code: "#3A5A8C", doc: "#2F6F5E", config: "#A8741A", style: "#6A5390", media: "#B4472E", data: "#3E7C8A", other: "#9298A0" };
+const KIND_NAMES = { code: "代码", doc: "文档", config: "配置", style: "样式", media: "媒体", data: "数据", other: "其他" };
+const EXT_COLORS = {
+  ".py": "#3A5A8C", ".js": "#6A5390", ".mjs": "#75619C", ".cjs": "#75619C", ".ts": "#3E7C8A", ".tsx": "#3E7C8A", ".jsx": "#6A5390",
+  ".go": "#3E7C8A", ".rs": "#8C5A3A", ".swift": "#4E6B33", ".java": "#8C5A3A", ".sh": "#4E6B33", ".command": "#4E6B33",
+  ".html": "#B4472E", ".htm": "#B4472E", ".css": "#A8741A", ".scss": "#A8741A", ".json": "#C08A2A", ".toml": "#C08A2A",
+  ".yaml": "#C08A2A", ".yml": "#C08A2A", ".md": "#2F6F5E", ".txt": "#5C8A7C", ".sql": "#3A6E8C", ".svg": "#B4472E",
+};
+const fileColor = n => EXT_COLORS[n.ext] || KIND_COLORS[n.kind] || "#9298A0";
+
+const EXT_KIND = {};
+[".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".go", ".rs", ".java", ".c", ".h", ".cpp", ".hpp", ".rb", ".cs", ".kt", ".swift", ".php", ".sh", ".command", ".lua", ".sql"].forEach(e => EXT_KIND[e] = "code");
+[".md", ".markdown", ".txt", ".rst", ".pdf", ".docx", ".doc"].forEach(e => EXT_KIND[e] = "doc");
+[".json", ".toml", ".yaml", ".yml", ".ini", ".conf", ".env", ".lock", ".plist", ".xml", ".gitignore", ".dockerignore"].forEach(e => EXT_KIND[e] = "config");
+[".css", ".scss", ".sass", ".less", ".html", ".htm", ".vue", ".svelte"].forEach(e => EXT_KIND[e] = "style");
+[".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".ico", ".mp4", ".mov", ".mp3", ".wav", ".woff", ".woff2", ".ttf", ".otf"].forEach(e => EXT_KIND[e] = "media");
+[".csv", ".tsv", ".db", ".sqlite", ".parquet", ".xlsx", ".xls"].forEach(e => EXT_KIND[e] = "data");
+
+const TEXT_EXT = new Set([".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".html", ".htm", ".css", ".scss", ".json", ".md", ".txt", ".toml", ".yaml", ".yml", ".sh", ".command", ".c", ".h", ".cpp", ".go", ".rs", ".java", ".rb", ".php", ".sql", ".vue", ".svelte", ".xml"]);
+const SKIP_NAMES = new Set([".git", "node_modules", "__pycache__", "dist", "build", ".next", ".nuxt", ".venv", "venv", ".DS_Store", ".idea", ".vscode", "target", "vendor", "coverage"]);
+
+const extOf = n => { const i = n.lastIndexOf("."); return i > 0 ? n.slice(i).toLowerCase() : ""; };
+const kindOf = n => EXT_KIND[extOf(n)] || (n.startsWith(".") ? "config" : "other");
+const fmtSize = b => {
+  if (b == null) return "—";
+  if (b < 1024) return b + " B";
+  if (b < 1048576) return (b / 1024).toFixed(b < 10240 ? 1 : 0) + " KB";
+  if (b < 1073741824) return (b / 1048576).toFixed(b < 10485760 ? 2 : 1) + " MB";
+  return (b / 1073741824).toFixed(2) + " GB";
+};
+const fmtNum = n => n >= 10000 ? (n / 1000).toFixed(1) + "k" : String(n);
+const dirOf = p => { const i = p.lastIndexOf("/"); return i < 0 ? "" : p.slice(0, i); };
+const baseOf = p => p.slice(p.lastIndexOf("/") + 1);
+const depthOf = p => p.split("/").length;
+const parentOf = p => (!p || p === state.root) ? null : (p.includes("/") ? dirOf(p) : state.root);
+const inPath = (p, dir) => !!dir && (p === dir || p.startsWith(dir + "/"));
+
+const state = {
+  root: "", nodes: new Map(), files: [], dirs: [], edges: [], adj: new Map(),
+  communities: new Map(), commList: [], cycles: [], sccs: [], violations: [], rules: [],
+  stats: {}, source: "demo", filterPath: null, selected: null,
+  projects: [], activeProject: null, view: "overview",
+  treeSort: "size", treeDepth: 8, graphMode: "file", tmPath: "", tmMode: "size",
+  snapshots: [], demoSnap: null, tlUnit: "day", tlCut: 1,
+};
+
+/* ---------------- 建模 ---------------- */
+function buildModel(raw, sourceLabel) {
+  state.root = raw.root || "folder";
+  state.source = sourceLabel || "import";
+  state.nodes.clear(); state.files = []; state.dirs = []; state.edges = []; state.adj.clear();
+  const nodes = raw.nodes || [];
+  for (const n of nodes) {
+    if (!n || !n.path) continue;
+    const node = {
+      path: n.path, name: n.name || baseOf(n.path), type: n.type === "dir" ? "dir" : "file",
+      size: +n.size || 0, mtime: +n.mtime || 0, ext: n.ext || extOf(n.path),
+      loc: +n.loc || 0, imports: Array.isArray(n.imports) ? n.imports.slice() : [],
+      depth: depthOf(n.path), computed: 0, count: 0,
+    };
+    node.kind = node.type === "dir" ? "dir" : kindOf(node.name);
+    state.nodes.set(node.path, node);
+    (node.type === "dir" ? state.dirs : state.files).push(node);
+    state.adj.set(node.path, { out: [], in: [] });
+  }
+  // 补一个虚拟根节点（数据里通常只有子项）
+  if (!state.nodes.has(state.root)) {
+    const rn = { path: state.root, name: state.root, type: "dir", size: 0, mtime: 0, ext: "", loc: 0, imports: [], depth: 1, kind: "dir", computed: 0, count: 0 };
+    state.nodes.set(rn.path, rn); state.dirs.push(rn); state.adj.set(rn.path, { out: [], in: [] });
+  }
+  // 汇总目录体积 / 文件数
+  for (const d of state.dirs) { d.computed = 0; d.count = 0; }
+  for (const f of state.files) {
+    let p = parentOf(f.path);
+    const seen = new Set();
+    while (p && !seen.has(p)) {
+      seen.add(p);
+      const d = state.nodes.get(p);
+      if (d) { d.computed += f.size; d.count++; }
+      p = parentOf(p);
+    }
+  }
+  for (const d of state.dirs) d.size = d.computed || d.size;
+  // 依赖边：去重、去自环
+  const seen = new Set();
+  for (const e of (raw.edges || [])) {
+    const s = e.source, t = e.target;
+    if (!s || !t || s === t) continue;
+    if (!state.nodes.has(s) || !state.nodes.has(t)) continue;
+    const key = s + "→" + t;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    state.edges.push({ s, t, kind: e.kind || "EXTRACTED", weight: +e.weight || 1 });
+  }
+  // 推断边：同目录 + 同类型，最多给每个文件 2 条弱关联（graphify 的 INFERRED 概念）
+  const byDirKind = new Map();
+  for (const f of state.files) {
+    if (!f.imports.length && f.kind === "code") {
+      const k = dirOf(f.path) + "|" + f.kind;
+      if (!byDirKind.has(k)) byDirKind.set(k, []);
+      byDirKind.get(k).push(f.path);
+    }
+  }
+  for (const [, list] of byDirKind) {
+    if (list.length < 2) continue;
+    for (let i = 0; i < list.length; i++) {
+      for (let j = 1; j <= 2 && i + j < list.length; j++) {
+        const key = list[i] + "~" + list[i + j];
+        if (seen.has(key) || seen.has(list[i + j] + "~" + list[i])) continue;
+        seen.add(key);
+        state.edges.push({ s: list[i], t: list[i + j], kind: "INFERRED", weight: 0.45 });
+      }
+    }
+  }
+  for (const e of state.edges) {
+    state.adj.get(e.s)?.out.push(e);
+    state.adj.get(e.t)?.in.push(e);
+  }
+  computeStats();
+  computeCommunities();
+  computeCycles();
+  computeRules();
+  loadProjects();
+  state.selected = null;
+  renderAll();
+}
+
+function computeStats() {
+  const total = state.files.reduce((a, f) => a + f.size, 0);
+  const loc = state.files.reduce((a, f) => a + f.loc, 0);
+  const kinds = {};
+  for (const f of state.files) kinds[f.kind] = (kinds[f.kind] || 0) + 1;
+  const exts = {};
+  for (const f of state.files) { const e = f.ext || "(无)"; exts[e] = (exts[e] || 0) + 1; }
+  const sorted = state.files.slice().sort((a, b) => b.size - a.size);
+  const maxDepth = state.files.reduce((a, f) => Math.max(a, f.depth), 0);
+  const mt = state.files.map(f => f.mtime).filter(Boolean).sort((a, b) => a - b);
+  const deg = p => (state.adj.get(p)?.out.length || 0) + (state.adj.get(p)?.in.length || 0);
+  const gods = state.files.concat().sort((a, b) => deg(b.path) - deg(a.path));
+  const isolated = state.files.filter(f => deg(f.path) === 0 && f.kind === "code");
+  state.stats = {
+    total, loc, kinds, exts, sorted, maxDepth, gods, isolated,
+    files: state.files.length, dirs: state.dirs.length,
+    avgSize: state.files.length ? total / state.files.length : 0,
+    first: mt.length ? mt[0] : 0, last: mt.length ? mt[mt.length - 1] : 0,
+    extCount: Object.keys(exts).length,
+    edgeCount: state.edges.length,
+    extracted: state.edges.filter(e => e.kind === "EXTRACTED").length,
+    inferred: state.edges.filter(e => e.kind === "INFERRED").length,
+  };
+}
+
+/* 社区检测：带权的标签传播（拓扑聚类，不用 embedding —— 与 graphify 同一取向） */
+function computeCommunities() {
+  state.communities.clear(); state.commList = [];
+  const ids = state.files.map(f => f.path);
+  const label = new Map(), order = [];
+  for (const p of ids) { label.set(p, p); order.push(p); }
+  const nb = new Map(ids.map(p => [p, []]));
+  for (const e of state.edges) {
+    if (!nb.has(e.s) || !nb.has(e.t)) continue;
+    nb.get(e.s).push([e.t, 1]);
+    nb.get(e.t).push([e.s, 1]);
+  }
+  for (let iter = 0; iter < 12; iter++) {
+    let changed = 0;
+    for (const p of order) {
+      const cnt = new Map();
+      for (const [q] of nb.get(p)) cnt.set(label.get(q), (cnt.get(label.get(q)) || 0) + 1);
+      if (!cnt.size) continue;
+      // 同目录加成，避免孤立文件各成一色
+      const d = dirOf(p);
+      for (const q of order) { if (q !== p && dirOf(q) === d) cnt.set(label.get(q), (cnt.get(label.get(q)) || 0) + 0.7); }
+      let best = label.get(p), bestN = -1;
+      for (const [l, c] of cnt) if (c > bestN) { bestN = c; best = l; }
+      if (best !== label.get(p)) { label.set(p, best); changed++; }
+    }
+    if (!changed) break;
+  }
+  // 归一化社区编号（按体积降序，保证配色稳定）
+  const groups = new Map();
+  for (const p of ids) {
+    const l = label.get(p);
+    if (!groups.has(l)) groups.set(l, []);
+    groups.get(l).push(p);
+  }
+  const arr = [...groups.entries()].map(([l, ps]) => ({
+    label: l, paths: ps,
+    size: ps.reduce((a, p) => a + (state.nodes.get(p)?.size || 0), 0),
+    dir: commonPrefix(ps),
+  })).sort((a, b) => b.size - a.size);
+  arr.forEach((c, i) => { c.id = i; c.color = COMM_COLORS[i % COMM_COLORS.length]; c.paths.forEach(p => state.communities.set(p, i)); });
+  state.commList = arr;
+}
+function commonPrefix(paths) {
+  if (!paths.length) return "";
+  const parts = paths.map(p => p.split("/"));
+  const out = [];
+  for (let i = 0; i < Math.min(...parts.map(a => a.length)); i++) {
+    const s = parts[0][i];
+    if (parts.every(a => a[i] === s)) out.push(s); else break;
+  }
+  return out.join("/");
+}
+
+/* Tarjan 强连通分量 → 循环依赖 */
+function computeCycles() {
+  const idx = new Map(), low = new Map(), on = new Set(), stack = [];
+  const sccs = []; let counter = 0;
+  const succ = p => state.adj.get(p)?.out.map(e => e.t) || [];
+  const nodes = state.files.map(f => f.path);
+  const strong = (v) => {
+    idx.set(v, counter); low.set(v, counter); counter++;
+    stack.push(v); on.add(v);
+    for (const w of succ(v)) {
+      if (!state.nodes.has(w)) continue;
+      if (!idx.has(w)) { strong(w); low.set(v, Math.min(low.get(v), low.get(w))); }
+      else if (on.has(w)) low.set(v, Math.min(low.get(v), idx.get(w)));
+    }
+    if (low.get(v) === idx.get(v)) {
+      const comp = []; let w;
+      do { w = stack.pop(); on.delete(w); comp.push(w); } while (w !== v);
+      if (comp.length > 1) sccs.push(comp);
+    }
+  };
+  for (const v of nodes) if (!idx.has(v)) strong(v);
+  // 自环
+  for (const p of nodes) if (succ(p).includes(p)) sccs.push([p]);
+  state.sccs = sccs;
+  state.cycles = sccs.map(comp => {
+    // 在分量内找一条实际闭环，便于展示
+    const set = new Set(comp);
+    const path = [comp[0]]; let cur = comp[0];
+    for (let i = 0; i < comp.length + 1; i++) {
+      const nxt = succ(cur).find(t => set.has(t) && !path.includes(t)) || succ(cur).find(t => set.has(t));
+      if (!nxt) break;
+      path.push(nxt);
+      if (nxt === comp[0]) break;
+      cur = nxt;
+    }
+    return { paths: path, size: comp.length };
+  }).sort((a, b) => b.size - a.size);
+}
+
+/* 分层规则（dependency-cruiser 思路）：目录 A 不得依赖目录 B */
+function defaultRules() {
+  return [
+    { id: "r1", from: "ui", to: "data", on: true, note: "界面层不得直连数据层" },
+    { id: "r2", from: "ui", to: "core", on: true, note: "界面层不得绕过服务层" },
+    { id: "r3", from: "plugins", to: "app", on: true, note: "插件不得反向依赖宿主" },
+  ];
+}
+function computeRules() {
+  if (!state.rules.length) state.rules = defaultRules();
+  state.violations = [];
+  for (const r of state.rules) {
+    if (!r.on) continue;
+    if (!r.from || !r.to) continue;
+    for (const e of state.edges) {
+      if (e.kind !== "EXTRACTED") continue;
+      const s = state.nodes.get(e.s), t = state.nodes.get(e.t);
+      if (!s || !t) continue;
+      const sHit = s.path.split("/").includes(r.from);
+      const tHit = t.path.split("/").includes(r.to);
+      if (sHit && tHit) state.violations.push({ ...r, s: e.s, t: e.t });
+    }
+  }
+}
+
+/* ---------------- 项目卡（Nesso Maps 思路） ---------------- */
+const LS_PROJ = "fa.projects.v1", LS_SNAP = "fa.snapshots.v1";
+function loadProjects() {
+  try { state.projects = JSON.parse(localStorage.getItem(LS_PROJ) || "[]"); } catch { state.projects = []; }
+  if (!state.projects.length) {
+    state.projects = [
+      { id: "p1", name: "墨山插件体系", path: "plugins", status: "active", progress: 68, tags: ["插件", "架构"], note: "registry / catalog / 市场页的三方一致性", color: 0 },
+      { id: "p2", name: "构建与校验工具", path: "tools", status: "active", progress: 45, tags: ["Python", "构建"], note: "build_market 与 validate 的幂等性", color: 2 },
+      { id: "p3", name: "协议与数据模型", path: "schema", status: "paused", progress: 22, tags: ["规范"], note: "registry.schema.json 待补字段", color: 4 },
+    ];
+  }
+  renderProjects();
+}
+function saveProjects() { try { localStorage.setItem(LS_PROJ, JSON.stringify(state.projects)); } catch {} }
+
+/* ---------------- 载入真实文件夹 ---------------- */
+function readTextFile(file, max = 160000) {
+  if (file.size > max) return Promise.resolve("");
+  return file.text().catch(() => "");
+}
+const PY_IMPORT_RE = /^\s*(?:from\s+([\w.]+)\s+import|import\s+([\w.]+))/gm;
+const JS_IMPORT_RE = /(?:from\s*['"]([^'"]+)['"]|require\(\s*['"]([^'"]+)['"]\s*\)|import\s*['"]([^'"]+)['"])/g;
+const HTML_REF_RE = /(?:src|href)\s*=\s*["']([^"'#?]+)["']/g;
+const MD_LINK_RE = /\]\(([^)\s]+\.(?:md|json|py|html))\)/g;
+
+function normJoin(base, ref) {
+  const parts = (base ? base.split("/") : []).concat(ref.split("/"));
+  const out = [];
+  for (const p of parts) {
+    if (!p || p === ".") continue;
+    if (p === "..") out.pop(); else out.push(p);
+  }
+  return out.join("/");
+}
+
+/* ============================ 渲染：框架 ============================ */
+const ICONS = {
+  overview: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/>',
+  tree: '<path d="M4 6h5M4 12h5M4 18h5"/><path d="M9 6h3v12h3"/><rect x="15.5" y="3.5" width="5" height="5" rx="1"/><rect x="15.5" y="15.5" width="5" height="5" rx="1"/>',
+  graph: '<circle cx="6" cy="7" r="2.4"/><circle cx="18" cy="6" r="2.2"/><circle cx="12" cy="17" r="2.6"/><path d="M8.2 8.3l2.6 6.4M15.9 7.1l-2.4 7.5M8.3 7l7.4-.7"/>',
+  size: '<rect x="3.5" y="3.5" width="9" height="12" rx="1.4"/><rect x="14" y="3.5" width="6.5" height="6" rx="1.4"/><rect x="14" y="11" width="6.5" height="9.5" rx="1.4"/><rect x="3.5" y="17" width="9" height="3.5" rx="1.2"/>',
+  time: '<circle cx="12" cy="12" r="8.2"/><path d="M12 7.5V12l3.2 2"/>',
+  compare: '<path d="M12 3v18"/><path d="M5 8h4M5 12h4M5 16h4"/><path d="M15 8h4M15 12h4M15 16h4"/>',
+  report: '<path d="M6 3.5h8l4 4v13H6z"/><path d="M14 3.5v4h4"/><path d="M9 12h6M9 16h6"/>',
+};
+const VIEWS = [
+  { id: "overview", name: "总览", icon: "overview", badge: () => state.stats.files },
+  { id: "tree", name: "目录树", icon: "tree", badge: () => state.stats.dirs },
+  { id: "graph", name: "结构图", icon: "graph", badge: () => state.stats.edgeCount },
+  { id: "size", name: "体量地图", icon: "size", badge: () => fmtSize(state.stats.total) },
+  { id: "time", name: "时间线", icon: "time", badge: () => "" },
+  { id: "compare", name: "快照对比", icon: "compare", badge: () => "" },
+  { id: "report", name: "审计报告", icon: "report", badge: () => "" },
+];
+function renderNav() {
+  $("#nav").innerHTML = VIEWS.map(v => `<button data-view="${v.id}" class="${state.view === v.id ? "on" : ""}">
+    <svg viewBox="0 0 24 24">${ICONS[v.icon]}</svg><span>${v.name}</span><span class="badge">${v.badge?.() ?? ""}</span></button>`).join("");
+  $$("#nav button").forEach(b => b.onclick = () => setView(b.dataset.view));
+}
+function setView(id) {
+  state.view = id;
+  $$(".view").forEach(v => v.classList.toggle("on", v.id === "view-" + id));
+  $$("#nav button").forEach(b => b.classList.toggle("on", b.dataset.view === id));
+  if (id === "tree") renderTree();
+  if (id === "graph") {
+    resizeGraph(); renderGraph();
+
+  }
+  if (id === "size") renderTreemap();
+  if (id === "time") renderTimeline();
+  if (id === "compare") renderCompare();
+  if (id === "report") renderReport();
+  if (id === "overview") renderOverview();
+}
+function renderAll() {
+  $("#crumbText").textContent = state.root + (state.filterPath ? " / " + state.filterPath : "");
+  $("#stNodes").textContent = state.stats.files + " files";
+  $("#stEdges").textContent = state.stats.edgeCount + " edges";
+  $("#stSize").textContent = fmtSize(state.stats.total);
+  $("#stSrc").textContent = state.source;
+  $("#srcNote").textContent = "当前：" + (state.source === "demo" ? "内置演示快照" : state.root);
+  $("#stStatus").textContent = "● READY";
+  renderNav();
+  renderProjects();
+  renderOverview();
+  renderTree();
+  renderInspector();
+  if (state.view === "graph") { resizeGraph(); renderGraph(); }
+  if (state.view === "size") renderTreemap();
+  if (state.view === "time") renderTimeline();
+  if (state.view === "compare") renderCompare();
+  renderReport();
+}
+function toast(msg) {
+  const t = $("#toast"); t.textContent = msg; t.classList.add("on");
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 1800);
+}
+
+/* ============================ 总览 ============================ */
+function healthScore() {
+  const n = Math.max(1, state.stats.files);
+  const isoRatio = state.stats.isolated.length / n;
+  const s = 100 - state.cycles.length * 9 - state.violations.length * 5 - isoRatio * 26 - Math.min(10, state.stats.maxDepth - 3) * 2;
+  return Math.round(clamp(s, 0, 100));
+}
+function renderOverview() {
+  const s = state.stats;
+  const hs = healthScore();
+  const kpis = [
+    { l: "文件", v: fmtNum(s.files), sub: s.extCount + " 种扩展名", cls: "" },
+    { l: "目录", v: fmtNum(s.dirs), sub: "最深 " + s.maxDepth + " 层", cls: "" },
+    { l: "总体积", v: fmtSize(s.total), sub: "均值 " + fmtSize(s.avgSize), cls: "" },
+    { l: "代码行", v: fmtNum(s.loc), sub: "仅文本文件", cls: "" },
+    { l: "依赖边", v: fmtNum(s.edgeCount), sub: s.extracted + " 显式 / " + s.inferred + " 推断", cls: "" },
+    { l: "循环依赖", v: state.cycles.length, sub: state.violations.length + " 条分层违规", cls: state.cycles.length ? "warn" : "good" },
+  ];
+  $("#kpis").innerHTML = kpis.map(k => `<div class="kpi ${k.cls}">
+    <div class="l">${k.l}</div><div class="v">${k.v}</div><div class="s">${k.sub}</div></div>`).join("");
+
+  // 构成
+  const kinds = Object.entries(s.kinds).sort((a, b) => b[1] - a[1]);
+  const maxK = Math.max(1, ...kinds.map(k => k[1]));
+  const topExt = Object.entries(s.exts).sort((a, b) => b[1] - a[1]).slice(0, 7);
+  $("#compoTag").textContent = "健康分 " + hs;
+  $("#compo").innerHTML = `<div class="bars">${kinds.map(([k, v]) => `<div class="bar-row">
+      <span class="lb">${KIND_NAMES[k] || k}</span>
+      <span class="tr"><i style="width:${(v / maxK * 100).toFixed(1)}%;background:${KIND_COLORS[k] || "#9298A0"}"></i></span>
+      <span class="vv">${v} 个</span></div>`).join("")}</div>
+    <div class="legend">${topExt.map(([e, c]) => `<span><i style="background:${KIND_COLORS[kindOf("x" + e)] || "#9298A0"}"></i>${esc(e)} · ${c}</span>`).join("")}</div>`;
+
+  // god nodes
+  const deg = p => (state.adj.get(p)?.out.length || 0) + (state.adj.get(p)?.in.length || 0);
+  const gods = s.gods.filter(f => deg(f.path) > 0).slice(0, 9);
+  $("#gods").innerHTML = gods.length ? gods.map(f => {
+    const d = deg(f.path), max = Math.max(1, deg(gods[0].path));
+    return `<div class="kv" data-path="${esc(f.path)}" style="cursor:pointer">
+      <span class="dotc" style="background:${COMM_COLORS[(state.communities.get(f.path) ?? 0) % 8]}"></span>
+      <span class="n" title="${esc(f.path)}">${esc(f.name)}</span>
+      <span class="mini"><i style="width:${(d / max * 100).toFixed(0)}%;background:var(--amber)"></i></span>
+      <span class="v">${d}</span></div>`;
+  }).join("") + `<div style="font-size:10px;color:var(--ink-3);margin-top:7px;line-height:1.5">度数 = 出边 + 入边。度数最高的文件往往是「所有人都会经过」的枢纽。</div>`
+    : `<div class="empty" style="padding:18px">还没有依赖边。切到「文件依赖」或载入真实代码库。</div>`;
+  $$("#gods .kv").forEach(el => el.onclick = () => { select(el.dataset.path); setView("graph"); });
+
+  // findings
+  const dupNames = new Map();
+  for (const f of state.files) { const b = f.name; if (!dupNames.has(b)) dupNames.set(b, []); dupNames.get(b).push(f.path); }
+  const dups = [...dupNames.values()].filter(a => a.length > 1).length;
+  const findings = [
+    { t: "循环依赖", v: state.cycles.length, tone: state.cycles.length ? "red" : "green", tip: state.cycles.length ? "点击查看闭环" : "无环，依赖方向健康" },
+    { t: "分层违规", v: state.violations.length, tone: state.violations.length ? "amber" : "green", tip: "规则：ui→data、ui→core、plugins→app" },
+    { t: "孤立文件", v: s.isolated.length, tone: s.isolated.length > s.files * 0.5 ? "amber" : "", tip: "无任何依赖进出" },
+    { t: "同名文件", v: dups, tone: "", tip: "可能该合并或拆分" },
+    { t: "最深层级", v: s.maxDepth, tone: "", tip: "目录嵌套深度" },
+    { t: "体积集中度", v: (s.sorted.slice(0, 5).reduce((a, f) => a + f.size, 0) / Math.max(1, s.total) * 100).toFixed(0) + "%", tone: "", tip: "前 5 大文件占比" },
+  ];
+  $("#findTag").textContent = hs >= 80 ? "健康" : hs >= 60 ? "需关注" : "有风险";
+  $("#findings").innerHTML = findings.map(f => `<div class="kv">
+    <span class="n" style="font-family:inherit;font-size:11.5px">${f.t}</span>
+    <span class="v" style="color:${f.tone === "red" ? "var(--red)" : f.tone === "amber" ? "var(--amber)" : f.tone === "green" ? "var(--green)" : "var(--ink)"};font-weight:600">${f.v}</span>
+    <span class="hint" style="font-size:9.5px">${f.tip}</span></div>`).join("");
+
+  // big files
+  const top = s.sorted.slice(0, 12);
+  const mx = top[0]?.size || 1;
+  $("#bigfiles").innerHTML = top.map(f => `<div class="kv" data-path="${esc(f.path)}" style="cursor:pointer">
+      <span class="dotc" style="background:${KIND_COLORS[f.kind]}"></span>
+      <span class="n" title="${esc(f.path)}">${esc(f.path.replace(state.root + "/", ""))}</span>
+      <span class="mini" style="flex:0 0 96px"><i style="width:${(f.size / mx * 100).toFixed(1)}%;background:${KIND_COLORS[f.kind]}"></i></span>
+      <span class="v">${fmtSize(f.size)}</span></div>`).join("");
+  $$("#bigfiles .kv").forEach(el => el.onclick = () => select(el.dataset.path));
+
+  // questions
+  const bigDir = state.dirs.slice().sort((a, b) => b.size - a.size)[1] || state.dirs[0];
+  const qs = [
+    state.cycles.length ? `哪 ${state.cycles.length} 个环最该先拆？` : "依赖方向为什么是健康的？",
+    bigDir ? `${bigDir.name}/ 里体积最大的东西是什么？` : "哪个目录最重？",
+    gods[0] ? `${gods[0].name} 为什么是枢纽？` : "哪些文件被引用最多？",
+    "最近 30 天的改动集中在哪一层？",
+  ];
+  $("#questions").innerHTML = qs.map((q, i) => `<div class="quest" data-i="${i}">◦ ${esc(q)}</div>`).join("");
+  $$("#questions .quest").forEach((el, i) => el.onclick = () => {
+    if (i === 0) { setView("graph"); toast("已切到结构图，右侧列出闭环"); }
+    else if (i === 1 && bigDir) { select(bigDir.path); setView("size"); state.tmPath = bigDir.path; renderTreemap(); }
+    else if (i === 2 && gods[0]) { select(gods[0].path); setView("graph"); }
+    else { setView("time"); }
+  });
+}
+
+/* ============================ 目录树 ============================ */
+function sortedChildren(dirPath) {
+  const out = [];
+  for (const [p, n] of state.nodes) if (parentOf(p) === dirPath) out.push(n);
+  const sortBy = state.treeSort;
+  out.sort((a, b) => {
+    if ((a.type === "dir") !== (b.type === "dir")) return a.type === "dir" ? -1 : 1;
+    if (sortBy === "name") return a.name.localeCompare(b.name, "zh");
+    if (sortBy === "mtime") return (b.mtime || 0) - (a.mtime || 0);
+    return (b.size || 0) - (a.size || 0);
+  });
+  return out;
+}
+const collapsed = new Set();
+function treeRoot() {
+  return (state.filterPath && state.nodes.has(state.filterPath)) ? state.filterPath : state.root;
+}
+function renderTree() {
+  if (!state.nodes.size) return;
+  const rootPath = treeRoot();
+  const root = state.nodes.get(rootPath);
+  if (!root) return;
+  const maxSize = Math.max(1, root.size);
+  const deg = p => (state.adj.get(p)?.out.length || 0) + (state.adj.get(p)?.in.length || 0);
+  const hubThreshold = Math.max(1, Math.floor(Math.max(...state.files.map(f => deg(f.path)), 1) * 0.8));
+  const rows = [];
+  const walk = (node, level, parentSize) => {
+    const isDir = node.type === "dir";
+    const open = !collapsed.has(node.path);
+    const kids = isDir ? sortedChildren(node.path) : [];
+    const pct = node.size / maxSize * 100;
+    const rel = parentSize ? node.size / parentSize * 100 : 100;
+    const flags = [];
+    if (state.sccs.some(c => c.includes(node.path))) flags.push('<span class="flag cyc">CYCLE</span>');
+    if (!isDir && deg(node.path) >= hubThreshold && deg(node.path) > 0) flags.push('<span class="flag hub">HUB</span>');
+    rows.push(`<div class="tree-row ${state.selected === node.path ? "sel" : ""}" data-path="${esc(node.path)}" data-dir="${isDir ? 1 : 0}" style="padding-left:${6 + level * 15}px">
+      <span class="tw">${isDir && kids.length ? (open ? "▾" : "▸") : ""}</span>
+      <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="${isDir ? "#A8741A" : KIND_COLORS[node.kind] || "#9298A0"}" stroke-width="1.6" stroke-linejoin="round">
+        ${isDir ? '<path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>' : '<path d="M6 3.5h8l4 4v13H6z"/><path d="M14 3.5v4h4"/>'}
+      </svg>
+      <span class="nm" title="${esc(node.path)}">${isDir ? "<b>" + esc(node.name) + "/</b>" : esc(node.name)}</span>
+      ${flags.join("")}
+      <span class="sz">${node.size ? fmtSize(node.size) : ""}</span>
+      <span class="pct">${node.size ? pct.toFixed(pct < 1 ? 1 : 0) + "%" : ""}</span>
+      ${$("#treeWithSize")?.checked ? `<span class="mini"><i style="width:${clamp(rel, 2, 100).toFixed(1)}%;background:${isDir ? "#C9C3B4" : KIND_COLORS[node.kind] || "#9298A0"}"></i></span>` : ""}
+    </div>`);
+    if (isDir && open && level < state.treeDepth - 1) for (const k of kids) walk(k, level + 1, node.size);
+  };
+  walk(root, 0, 0);
+  if ($("#treeDirsOnly")?.checked) {
+    // 只保留目录行
+    const only = rows.filter(r => r.includes('data-dir="1"'));
+    $("#treeMain").innerHTML = only.join("");
+  } else $("#treeMain").innerHTML = rows.join("");
+  $$("#treeMain .tree-row").forEach(el => {
+    el.onclick = e => {
+      const p = el.dataset.path;
+      if (el.dataset.dir === "1") {
+        if (e.detail === 2) { collapsed.has(p) ? collapsed.delete(p) : collapsed.add(p); renderTree(); return; }
+        collapsed.has(p) ? collapsed.delete(p) : collapsed.add(p);
+        renderTree();
+      }
+      select(p);
+    };
+  });
+}
+function asciiTree() {
+  const lines = [state.root + "/"];
+  const walk = (dir, prefix) => {
+    const kids = sortedChildren(dir);
+    kids.forEach((n, i) => {
+      const last = i === kids.length - 1;
+      lines.push(prefix + (last ? "└── " : "├── ") + n.name + (n.type === "dir" ? "/" : ""));
+      if (n.type === "dir") walk(n.path, prefix + (last ? "    " : "│   "));
+    });
+  };
+  walk(state.root, "");
+  return lines.join("\n");
+}
+
+/* ============================ 检视器 ============================ */
+function select(path) {
+  state.selected = path;
+  $$("#treeMain .tree-row").forEach(r => r.classList.toggle("sel", r.dataset.path === path));
+  renderInspector();
+  if ($("#inspector").classList.contains("hide")) $("#inspector").classList.remove("hide");
+}
+function renderInspector() {
+  const box = $("#inspBody");
+  const p = state.selected;
+  if (!p || !state.nodes.has(p)) {
+    box.innerHTML = `<div class="empty"><span class="big">◎</span>选中目录树、图谱或方块中的任意节点<br>这里会显示它的档案</div>`;
+    return;
+  }
+  const n = state.nodes.get(p);
+  const isDir = n.type === "dir";
+  const deg = x => (state.adj.get(x)?.out.length || 0) + (state.adj.get(x)?.in.length || 0);
+  const ins = state.adj.get(p)?.in || [], outs = state.adj.get(p)?.out || [];
+  const comm = state.communities.get(p);
+  const inCycle = state.sccs.some(c => c.includes(p));
+  const kindTone = { code: "blue", doc: "green", config: "amber", style: "", media: "red", data: "", other: "" };
+  let html = `<div class="ins-title">${esc(n.name)}${isDir ? "/" : ""}</div>
+    <div class="ins-path">${esc(p)}</div>
+    <div class="taglist" style="margin-bottom:10px">
+      <span class="tag ${kindTone[n.kind] || ""}">${isDir ? "目录" : KIND_NAMES[n.kind] || n.kind}</span>
+      ${n.ext ? `<span class="tag">${esc(n.ext)}</span>` : ""}
+      ${comm != null ? `<span class="tag" style="background:${COMM_COLORS[comm % 8]}22;color:${COMM_COLORS[comm % 8]}">社区 ${comm + 1}</span>` : ""}
+      ${inCycle ? `<span class="tag red">环内</span>` : ""}
+      ${state.stats.isolated.some(f => f.path === p) ? `<span class="tag">孤立</span>` : ""}
+    </div>
+    <div class="ins-grid">
+      <div class="ins-cell"><div class="l">体积</div><div class="v">${fmtSize(n.size)}</div></div>
+      <div class="ins-cell"><div class="l">${isDir ? "文件数" : "行数"}</div><div class="v">${fmtNum(isDir ? n.count : n.loc)}</div></div>
+      <div class="ins-cell"><div class="l">深度</div><div class="v">${n.depth}</div></div>
+      <div class="ins-cell"><div class="l">度数</div><div class="v">${deg(p)}</div></div>
+    </div>
+    <div class="ins-sec">修改时间</div>
+    <div style="font-family:var(--mono);font-size:10.5px;color:var(--ink-2)">${n.mtime ? new Date(n.mtime * 1000).toLocaleString("zh-CN") : "—"}</div>`;
+
+  if (!isDir) {
+    const rel = dirOf(p).split("/").slice(-2).join("/") || state.root;
+    html += `<div class="ins-sec">它使用的（出边 ${outs.length}）</div>` +
+      (outs.length ? outs.slice(0, 10).map(e => `<button class="ins-link" data-go="${esc(e.t)}">↗ <span>${esc(e.t.replace(state.root + "/", ""))}</span><span style="margin-left:auto;color:var(--ink-3);font-size:9px">${e.kind === "INFERRED" ? "推断" : "显式"}</span></button>`).join("") : `<div class="hint" style="padding:2px 4px">无</div>`) +
+      `<div class="ins-sec">使用它的（入边 ${ins.length}）</div>` +
+      (ins.length ? ins.slice(0, 10).map(e => `<button class="ins-link" data-go="${esc(e.s)}">↙ <span>${esc(e.s.replace(state.root + "/", ""))}</span></button>`).join("") : `<div class="hint" style="padding:2px 4px">无</div>`);
+  } else {
+    const kids = sortedChildren(p).slice(0, 8);
+    html += `<div class="ins-sec">内容（前 8 项）</div>` +
+      (kids.length ? kids.map(k => `<button class="ins-link" data-go="${esc(k.path)}">${k.type === "dir" ? "▸" : "·"} <span>${esc(k.name)}</span><span style="margin-left:auto;color:var(--ink-3);font-size:9px">${fmtSize(k.size)}</span></button>`).join("") : `<div class="hint" style="padding:2px 4px">空目录</div>`);
+  }
+  html += `<div class="ins-actions">
+      <button class="btn sm" id="insProject">设为项目</button>
+      <button class="btn sm" id="insGraph">在图里看</button>
+      <button class="btn sm" id="insCopy">复制路径</button>
+    </div>`;
+  box.innerHTML = html;
+  $$("#inspBody [data-go]").forEach(b => b.onclick = () => { select(b.dataset.go); renderTree(); });
+  $("#insProject").onclick = () => openProjectModal(null, p);
+  $("#insGraph").onclick = () => { setView("graph"); if (isDir) { state.graphMode = "module"; } else state.graphMode = "local"; syncGraphMode(); renderGraph(); };
+  $("#insCopy").onclick = () => { navigator.clipboard?.writeText(p).then(() => toast("路径已复制")).catch(() => toast("复制失败")); };
+}
+
+/* ============================ 项目卡 ============================ */
+function statusMeta(s) { return { active: ["进行中", "#2F6F5E"], paused: ["暂停", "#A8741A"], done: ["已完成", "#3A5A8C"], idea: ["想法", "#6A5390"] }[s] || ["进行中", "#2F6F5E"]; }
+function renderProjects() {
+  const box = $("#projectList");
+  if (!box) return;
+  const active = state.activeProject;
+  box.innerHTML = state.projects.map(p => {
+    const [stName, col] = statusMeta(p.status);
+    const sub = dirStats(p.path);
+    return `<div class="proj ${active === p.id ? "on" : ""}" data-id="${p.id}">
+      <div class="pt"><span class="dot" style="background:${col}"></span>${esc(p.name)}</div>
+      <div class="pp">${esc(p.path || "（全库）")}</div>
+      <div class="pm"><span class="st">${stName}</span><div class="bar"><i style="width:${clamp(p.progress, 0, 100)}%;background:${col}"></i></div><span class="st">${p.progress}%</span></div>
+      ${sub ? `<div class="st" style="margin-top:5px;color:var(--ink-3)">${sub.files} 文件 · ${fmtSize(sub.size)}</div>` : ""}
+    </div>`;
+  }).join("") + `<button class="btn sm ghost" id="clearFocus" style="width:100%;justify-content:center;margin-top:2px;color:var(--ink-3)">清除聚焦</button>`;
+  $$("#projectList .proj").forEach(el => {
+    el.onclick = () => {
+      const p = state.projects.find(x => x.id === el.dataset.id);
+      if (!p) return;
+      state.activeProject = state.activeProject === p.id ? null : p.id;
+      state.filterPath = state.activeProject ? (p.path || null) : null;
+      state.tmPath = ""; collapsed.clear(); state.selected = null;
+      $("#crumbText").textContent = state.root + (state.filterPath ? " / " + state.filterPath : "");
+      renderProjects(); renderAll();
+      toast(state.filterPath ? "聚焦：" + state.filterPath : "已取消聚焦");
+    };
+    el.ondblclick = e => { e.stopPropagation(); openProjectModal(state.projects.find(x => x.id === el.dataset.id)); };
+  });
+  const cf = $("#clearFocus"); if (cf) cf.onclick = () => { state.activeProject = null; state.filterPath = null; renderProjects(); renderAll(); };
+}
+function dirStats(path) {
+  if (!path) return null;
+  let files = 0, size = 0;
+  for (const f of state.files) if (inPath(f.path, path)) { files++; size += f.size; }
+  return { files, size };
+}
+
+/* ============================ 结构图 ============================ */
+const gv = {
+  cv: null, ctx: null, nodes: [], edges: [], alpha: 1, raf: 0, hover: null, sel: null,
+  pan: { x: 0, y: 0 }, zoom: 1, drag: null, w: 0, h: 0, dpr: 1, mode: "module", needTick: true,
+};
+function resizeGraph() {
+  const cv = $("#graphCanvas");
+  if (!cv) return;
+  gv.cv = cv; gv.ctx = cv.getContext("2d");
+  const r = cv.parentElement.getBoundingClientRect();
+  gv.dpr = Math.min(2, window.devicePixelRatio || 1);
+  gv.w = Math.max(100, r.width); gv.h = Math.max(100, r.height);
+  cv.width = Math.floor(gv.w * gv.dpr); cv.height = Math.floor(gv.h * gv.dpr);
+  gv.needTick = true;
+}
+function graphData() {
+  if (state.graphMode === "module") return moduleGraph();
+  if (state.graphMode === "local") return localGraph(state.selected);
+  return fileGraph();
+}
+function moduleGraph() {
+  // 聚合到「有意义的项目目录」：取 path 的第 1~2 段，且该目录下至少 2 个文件
+  const groups = new Map();
+  const dirs = state.dirs.filter(d => d.path !== state.root);
+  const scope = state.filterPath;
+  const pick = dirs.filter(d => d.depth <= 3 && d.count > 0 && (!scope || inPath(d.path, scope)))
+    .sort((a, b) => b.size - a.size).slice(0, 46)
+    .sort((a, b) => a.path.localeCompare(b.path));
+  for (const d of pick) groups.set(d.path, []);
+  const owner = p => {
+    let best = null;
+    for (const d of pick) if (inPath(p, d.path) && (!best || d.path.length > best.length)) best = d.path;
+    return best;
+  };
+  for (const f of state.files) { const o = owner(f.path); if (o) groups.get(o).push(f.path); }
+  const nodes = [...groups.entries()].filter(([, ps]) => ps.length).map(([p, ps], i) => {
+    const d = state.nodes.get(p);
+    return {
+      id: p, label: p === state.root ? d?.name : p.replace(state.root + "/", ""), sub: ps.length + " 文件", type: "dir",
+      size: ps.reduce((a, q) => a + (state.nodes.get(q)?.size || 0), 0),
+      weight: ps.length, paths: ps, deg: 0, root: false,
+      color: COMM_COLORS[(state.communities.get(ps[0]) ?? i) % 8],
+    };
+  });
+  const byId = new Map(nodes.map(n => [n.id, n]));
+  const em = new Map();
+  for (const e of state.edges) {
+    const a = owner(e.s), b = owner(e.t);
+    if (!a || !b || a === b) continue;
+    const k = a + "|" + b, rk = b + "|" + a;
+    const cur = em.get(k) || (em.get(rk) ? em.get(rk) : null);
+    if (em.has(rk)) { em.get(rk).w++; em.get(rk).bi = true; continue; }
+    if (em.has(k)) { em.get(k).w++; continue; }
+    em.set(k, { s: a, t: b, w: 1, kind: e.kind, bi: false });
+  }
+  const edges = [...em.values()].map(e => ({ ...e, kind: "AGG" }));
+  // 目录父子关系（虚线），保证图连通；没有父的挂到虚拟根
+  const hasParent = new Set();
+  for (const n of nodes) {
+    const par = pick.filter(d => d.path !== n.id && inPath(n.id, d.path)).sort((a, b) => b.path.length - a.path.length)[0];
+    if (par && byId.has(par.path)) { edges.push({ s: par.path, t: n.id, w: 0.3, kind: "CONTAINS", bi: false }); hasParent.add(n.id); }
+  }
+  const rootId = state.root;
+  if (!byId.has(rootId)) {
+    const rn = { id: rootId, label: state.root, sub: nodes.length + " 组", type: "dir", size: state.stats.total, weight: 1, paths: [], deg: 0, root: true, color: "#2A2E33" };
+    nodes.unshift(rn); byId.set(rootId, rn);
+  }
+  for (const n of nodes) if (!n.root && !hasParent.has(n.id)) edges.push({ s: rootId, t: n.id, w: 0.3, kind: "CONTAINS", bi: false });
+  for (const e of edges) {
+    const a = byId.get(e.s), b = byId.get(e.t);
+    if (a) a.deg += e.w; if (b) b.deg += e.w;
+  }
+  return { nodes, edges };
+}
+function fileGraph() {
+  const hideIso = $("#gHideIsolated")?.checked;
+  const showInf = $("#gShowInferred")?.checked ?? true;
+  let edges = state.edges.filter(e => showInf || e.kind !== "INFERRED");
+  if (state.filterPath) edges = edges.filter(e => inPath(e.s, state.filterPath) || inPath(e.t, state.filterPath));
+  const used = new Set();
+  for (const e of edges) { used.add(e.s); used.add(e.t); }
+  const nodes = state.files.filter(f => (!state.filterPath || inPath(f.path, state.filterPath)) && (!hideIso || used.has(f.path))).map(f => ({
+    id: f.path, label: f.name, sub: fmtSize(f.size), type: "file", kind: f.kind, ext: f.ext, size: f.size,
+    weight: 1, deg: 0, color: KIND_COLORS[f.kind] || "#9298A0",
+  }));
+  const byId = new Map(nodes.map(n => [n.id, n]));
+  edges = edges.filter(e => byId.has(e.s) && byId.has(e.t));
+  for (const e of edges) { byId.get(e.s).deg += 1; byId.get(e.t).deg += 1; }
+  return { nodes, edges };
+}
+function localGraph(center) {
+  if (!center) return fileGraph();
+  const depth = 2, keep = new Set([center]);
+  let frontier = [center];
+  for (let i = 0; i < depth; i++) {
+    const nxt = [];
+    for (const p of frontier) {
+      for (const e of state.edges) {
+        if (e.s === p && !keep.has(e.t)) { keep.add(e.t); nxt.push(e.t); }
+        if (e.t === p && !keep.has(e.s)) { keep.add(e.s); nxt.push(e.s); }
+      }
+    }
+    frontier = nxt;
+  }
+  const nodes = [...keep].filter(p => state.nodes.has(p)).map(p => {
+    const n = state.nodes.get(p);
+    return { id: p, label: n.name, sub: n.type === "dir" ? "目录" : fmtSize(n.size), type: n.type, kind: n.kind, ext: n.ext, size: n.size, weight: 1, deg: 0, color: n.type === "dir" ? "#A8741A" : KIND_COLORS[n.kind] || "#9298A0" };
+  });
+  const byId = new Map(nodes.map(n => [n.id, n]));
+  const edges = state.edges.filter(e => byId.has(e.s) && byId.has(e.t)).map(e => ({ ...e, w: 1 }));
+  for (const e of edges) { byId.get(e.s).deg++; byId.get(e.t).deg++; }
+  return { nodes, edges };
+}
+function renderGraph() {
+  const data = graphData();
+  const old = new Map(gv.nodes.map(n => [n.id, n]));
+  const total = Math.max(1, data.nodes.length);
+  gv.nodes = data.nodes.map((n, i) => {
+    const o = old.get(n.id);
+    const ang = (i / total) * Math.PI * 2 + (i % 7) * 0.21;
+    const rad = 90 + Math.sqrt(i + 1) * (state.graphMode === "module" ? 26 : 17);
+    return { ...n, x: o ? o.x : Math.cos(ang) * rad, y: o ? o.y : Math.sin(ang) * rad * .78, vx: 0, vy: 0, r: 0 };
+  });
+  const byId = new Map(gv.nodes.map(n => [n.id, n]));
+  gv.edges = data.edges.filter(e => byId.has(e.s) && byId.has(e.t)).map(e => ({ ...e, sN: byId.get(e.s), tN: byId.get(e.t) }));
+  for (const n of gv.nodes) n.color = colorize(n);
+  const maxDeg = Math.max(1, ...gv.nodes.map(n => n.deg));
+  const maxSize = Math.max(1, ...gv.nodes.map(n => n.size || 1));
+  for (const n of gv.nodes) {
+    if (state.graphMode === "module") {
+      n.r = n.root ? 15 : 8 + Math.sqrt((n.size || 1) / maxSize) * 12 + Math.sqrt(n.deg / maxDeg) * 6;
+      n.r = clamp(n.r, n.root ? 15 : 9, 26);
+    } else {
+      n.r = 4.5 + Math.sqrt((n.size || 1) / maxSize) * 8 + Math.sqrt(n.deg / maxDeg) * 5;
+      n.r = clamp(n.r, 4.5, 17);
+    }
+  }
+  gv.alpha = 1; gv.needTick = true; gv.sel = state.selected; gv.autoFit = true;
+  gv._settled = false;
+  updateGraphLegend(); renderGraphSide(data);
+  $("#graphStat").textContent = gv.nodes.length + " 节点 / " + gv.edges.length + " 边";
+  tickGraph();
+}
+function colorize(n) {
+  const mode = $("#gColor")?.value || "kind";
+  if (mode === "kind") return n.type === "dir" ? (n.root ? "#2A2E33" : "#A8741A") : fileColor(n);
+  if (mode === "risk") {
+    const base = n.paths ? n.paths : [n.id];
+    if (base.some(p => state.sccs.some(c => c.includes(p)))) return "#B4472E";
+    if (base.some(p => state.stats.isolated.some(f => f.path === p))) return "#9298A0";
+    return "#2F6F5E";
+  }
+  const src = n.paths && n.paths.length ? n.paths[0] : n.id;
+  return COMM_COLORS[(state.communities.get(src) ?? 0) % 8];
+}
+function updateGraphLegend() {
+  const l = $("#glegend");
+  if (state.graphMode === "module") {
+    l.innerHTML = `<div style="font-weight:600;margin-bottom:4px;color:var(--ink)">模块图</div>
+      <div class="row"><i style="background:#8C8A82"></i>目录包含</div>
+      <div class="row"><i style="background:#3A5A8C;height:3px"></i>聚合依赖（粗细=次数）</div>
+      <div class="row"><i class="sq" style="background:#B4472E"></i>节点大小 = 依赖总权重</div>`;
+  } else {
+    l.innerHTML = `<div style="font-weight:600;margin-bottom:4px;color:var(--ink)">${state.graphMode === "local" ? "局部邻域（2 跳）" : "文件依赖"}</div>
+      <div class="row"><i style="background:#3A5A8C"></i>显式 import</div>
+      <div class="row"><i style="background:#B4472E;border-top:1px dashed #B4472E;height:1px"></i>推断关联 / 环</div>
+      <div class="row"><i class="sq" style="background:#A8741A"></i>大小 = 体积</div>`;
+  }
+}
+function renderGraphSide(data) {
+  const box = $("#graphSide");
+  const cycHtml = state.cycles.length ? state.cycles.slice(0, 8).map((c, i) => {
+    const txt = c.paths.map(p => baseOf(p)).join(" → ");
+    return `<button class="cyc" data-cyc="${i}" title="${esc(c.paths.join("\n"))}">⟲ ${esc(txt)}</button>`;
+  }).join("") : `<div class="hint">没有检测到循环依赖。</div>`;
+  const violHtml = state.violations.length ? state.violations.slice(0, 6).map(v =>
+    `<button class="viol" data-vs="${esc(v.s)}" data-vt="${esc(v.t)}"><b>${esc(v.from)} → ${esc(v.to)}</b><br>${esc(baseOf(v.s))} → ${esc(baseOf(v.t))}</button>`).join("")
+    : `<div class="hint">所有分层规则通过。</div>`;
+  const top = gv.nodes.slice().sort((a, b) => b.deg - a.deg).slice(0, 8);
+  box.innerHTML = `<div class="side-h"><span>闭环 Cycles</span><span>${state.cycles.length}</span></div>${cycHtml}
+    <div class="side-h" style="margin-top:12px"><span>分层违规</span><span>${state.violations.length}</span></div>${violHtml}
+    <div class="side-h" style="margin-top:12px"><span>枢纽 Top</span><span>度数</span></div>
+    ${top.map(n => `<div class="kv" style="cursor:pointer" data-g="${esc(n.id)}"><span class="n">${esc(n.label)}</span><span class="v">${Math.round(n.deg)}</span></div>`).join("")}`;
+  $$("#graphSide [data-cyc]").forEach(b => b.onclick = () => {
+    const c = state.cycles[+b.dataset.cyc];
+    state.graphMode = "file"; syncGraphMode(); state.graphMode = "local";
+    state.selected = c.paths[0]; syncGraphMode(); renderGraph(); select(c.paths[0]);
+    toast("已聚焦环内节点：" + baseOf(c.paths[0]));
+  });
+  $$("#graphSide [data-vs]").forEach(b => b.onclick = () => { select(b.dataset.vs); state.graphMode = "local"; syncGraphMode(); renderGraph(); });
+  $$("#graphSide [data-g]").forEach(b => b.onclick = () => { select(b.dataset.g); gv.sel = b.dataset.g; });
+}
+function tickGraph() {
+  cancelAnimationFrame(gv.raf);
+  gv.gen = (gv.gen || 0) + 1;
+  const myGen = gv.gen;
+  const step = () => {
+    if (!gv.ctx || myGen !== gv.gen) return;
+    const N = gv.nodes.length;
+    if (gv.alpha > 0.012 && N) {
+      // 斥力
+      for (let i = 0; i < N; i++) {
+        const a = gv.nodes[i];
+        for (let j = i + 1; j < N; j++) {
+          const b = gv.nodes[j];
+          let dx = a.x - b.x, dy = a.y - b.y;
+          let d2 = dx * dx + dy * dy;
+          if (d2 < 1) { dx = (Math.random() - .5) * 2; dy = (Math.random() - .5) * 2; d2 = 1; }
+          const d = Math.sqrt(d2);
+          const rep = (state.graphMode === "module" ? 7000 : 6000) / d2;
+          const fx = dx / d * rep, fy = dy / d * rep;
+          a.vx += fx; a.vy += fy; b.vx -= fx; b.vy -= fy;
+        }
+      }
+      // 弹簧
+      for (const e of gv.edges) {
+        const a = e.sN, b = e.tN;
+        let dx = b.x - a.x, dy = b.y - a.y;
+        const d = Math.max(1, Math.hypot(dx, dy));
+        const rest = e.kind === "CONTAINS" ? 88 : (state.graphMode === "module" ? 112 : 66);
+        const k = e.kind === "CONTAINS" ? 0.03 : 0.045;
+        const f = (d - rest) * k * (d > 220 ? 2.4 : 1);
+        const fx = dx / d * f, fy = dy / d * f;
+        a.vx += fx; a.vy += fy; b.vx -= fx; b.vy -= fy;
+      }
+      // 向心 + 阻尼
+      for (const n of gv.nodes) {
+        n.vx -= n.x * 0.0062; n.vy -= n.y * 0.0062;
+        const dd = Math.hypot(n.x, n.y);
+        const R = state.graphMode === "module" ? 470 : 430;
+        if (dd > R) { n.x *= R / dd; n.y *= R / dd; n.vx *= .5; n.vy *= .5; }
+        n.vx *= 0.86; n.vy *= 0.86;
+        n.x += n.vx * 0.8; n.y += n.vy * 0.8;
+      }
+      if (gv.alpha < 0.024 && gv.autoFit) gv.autoFit = false;
+      gv.alpha *= 0.972;
+    }
+    if (gv.alpha <= 0.012 && !gv._settled) { gv._settled = true; gv.alpha = 0; fitGraph(); return; }
+    drawGraph();
+    if (gv.alpha > 0.012) gv.raf = requestAnimationFrame(step);
+  };
+  gv.raf = requestAnimationFrame(step);
+}
+function drawGraph() {
+  const ctx = gv.ctx; if (!ctx) return;
+  const { w, h, dpr } = gv;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  ctx.save();
+  ctx.translate(w / 2 + gv.pan.x, h / 2 + gv.pan.y);
+  ctx.scale(gv.zoom, gv.zoom);
+
+  const hoverN = gv.hover, selN = gv.nodes.find(n => n.id === gv.sel) || null;
+  const nb = new Set();
+  if (hoverN) for (const e of gv.edges) { if (e.sN === hoverN) nb.add(e.tN); if (e.tN === hoverN) nb.add(e.sN); }
+
+  // edges
+  for (const e of gv.edges) {
+    const a = e.sN, b = e.tN;
+    const dim = (hoverN && a !== hoverN && b !== hoverN) || (selN && a !== selN && b !== selN);
+    const isCyc = state.graphMode !== "module" && state.sccs.some(c => c.includes(e.s) && c.includes(e.t));
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+    if (e.kind === "CONTAINS") {
+      ctx.strokeStyle = dim ? "rgba(140,138,130,.14)" : "rgba(140,138,130,.42)";
+      ctx.lineWidth = 1; ctx.setLineDash([3, 4]);
+    } else if (isCyc) {
+      ctx.strokeStyle = dim ? "rgba(180,71,46,.2)" : "rgba(180,71,46,.85)";
+      ctx.lineWidth = 1.5 + Math.min(2, e.w || 1); ctx.setLineDash([]);
+    } else if (e.kind === "INFERRED") {
+      ctx.strokeStyle = dim ? "rgba(150,150,150,.1)" : "rgba(150,146,138,.55)";
+      ctx.lineWidth = 1; ctx.setLineDash([2, 3]);
+    } else {
+      ctx.strokeStyle = dim ? "rgba(58,90,140,.12)" : "rgba(58,90,140,.5)";
+      ctx.lineWidth = 0.9 + Math.min(2.2, (e.w || 1) * .5); ctx.setLineDash([]);
+    }
+    ctx.stroke(); ctx.setLineDash([]);
+  }
+
+  // nodes
+  for (const n of gv.nodes) {
+    const dim = (hoverN && n !== hoverN && !nb.has(n)) || (selN && n !== selN && !isNeighbor(n, selN));
+    const isSel = selN === n, isHover = hoverN === n;
+    if (isHover || isSel) {
+      ctx.beginPath(); ctx.arc(n.x, n.y, n.r + 6, 0, 6.2832);
+      ctx.fillStyle = isSel ? "rgba(58,90,140,.14)" : "rgba(34,37,42,.07)"; ctx.fill();
+    }
+    ctx.beginPath(); ctx.arc(n.x, n.y, n.r, 0, 6.2832);
+    ctx.fillStyle = dim ? hexA(n.color, .17) : n.color;
+    ctx.fill();
+    if (n.type === "dir" || state.graphMode === "module") { ctx.lineWidth = 1.4; ctx.strokeStyle = dim ? "rgba(255,255,255,.4)" : "rgba(255,255,255,.92)"; ctx.stroke(); }
+    if ((n.deg > 0 && state.graphMode !== "file") || isSel) {
+      ctx.beginPath(); ctx.arc(n.x, n.y, n.r + 1.5, 0, 6.2832);
+      ctx.strokeStyle = dim ? hexA(n.color, .2) : hexA(n.color, .45); ctx.lineWidth = 1; ctx.stroke();
+    }
+  }
+  // labels：重要节点优先，矩形避让防叠字
+  if ($("#gShowLabels")?.checked) {
+    ctx.textAlign = "center"; ctx.textBaseline = "top";
+    const occ = [];
+    const ordered = gv.nodes.slice().sort((a, b) => {
+      const wa = (a === selN ? 1e6 : 0) + (a === hoverN ? 5e5 : 0) + a.r * 100 + a.deg;
+      const wb = (b === selN ? 1e6 : 0) + (b === hoverN ? 5e5 : 0) + b.r * 100 + b.deg;
+      return wb - wa;
+    });
+    for (const n of ordered) {
+      if ((n.deg === 0 || n.r < 5.4) && n !== selN) continue;
+      const dim = (hoverN && n !== hoverN && !nb.has(n)) || (selN && n !== selN && !isNeighbor(n, selN));
+      if (dim) continue;
+      const big = n.r > 12 || n === selN;
+      ctx.font = `${big ? 600 : 400} ${big ? 11 : 9.5}px -apple-system,"PingFang SC",sans-serif`;
+      const label = n.label.length > 20 ? n.label.slice(0, 19) + "…" : n.label;
+      const tw = ctx.measureText(label).width;
+      const th = big ? 14 : 12;
+      const r = { x: n.x - tw / 2 - 2, y: n.y + n.r + 2.5, w: tw + 4, h: th };
+      if (occ.some(o => !(r.x > o.x + o.w || r.x + r.w < o.x || r.y > o.y + o.h || r.y + r.h < o.y))) continue;
+      occ.push(r);
+      ctx.fillStyle = "rgba(250,249,246,.86)";
+      ctx.fillRect(r.x, r.y, r.w, r.h);
+      ctx.fillStyle = (n === selN) ? "#22252A" : "#5F656C";
+      ctx.fillText(label, n.x, n.y + n.r + 3.5);
+    }
+  }
+  ctx.restore();
+
+  if (gv.alpha <= 0.012 && gv.needTick) gv.needTick = false;
+}
+function isNeighbor(a, b) {
+  if (!b) return false;
+  for (const e of gv.edges) { if ((e.sN === a && e.tN === b) || (e.tN === a && e.sN === b)) return true; }
+  return false;
+}
+function hexA(hex, a) {
+  const h = hex.replace("#", "");
+  const n = parseInt(h.length === 3 ? h.split("").map(c => c + c).join("") : h, 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+}
+function pickNode(mx, my) {
+  const wx = (mx - gv.w / 2 - gv.pan.x) / gv.zoom;
+  const wy = (my - gv.h / 2 - gv.pan.y) / gv.zoom;
+  let best = null, bd = 1e9;
+  for (const n of gv.nodes) {
+    const d = Math.hypot(n.x - wx, n.y - wy);
+    if (d < n.r + 6 && d < bd) { bd = d; best = n; }
+  }
+  return best;
+}
+function syncGraphMode() {
+  $$("#graphMode button").forEach(b => b.classList.toggle("on", b.dataset.v === state.graphMode));
+}
+
+/* ============================ 体量地图（squarified treemap） ============================ */
+function tmVal(n) {
+  if (state.tmMode === "loc") return n.type === "dir" ? dirLoc(n.path) : (n.loc || 0);
+  if (state.tmMode === "count") return n.type === "dir" ? n.count : 1;
+  return n.size;
+}
+function tmLayout(base, x, y, w, h, level, out) {
+  const kids = sortedChildren(base).map(n => ({ n, v: tmVal(n) })).filter(o => o.v > 0);
+  if (!kids.length || w < 6 || h < 6) return;
+  const placed = squarify(kids, x, y, w, h);
+  for (const p of placed) {
+    const canNest = p.n.type === "dir" && level + 1 < 2 && p.w > 78 && p.h > 48;
+    out.push({ ...p, level, canNest });
+    if (canNest) tmLayout(p.n.path, p.x + 2.5, p.y + 22, p.w - 5, p.h - 24.5, level + 1, out);
+  }
+}
+function renderTreemap() {
+  const host = $("#tmSvg");
+  if (!host) return;
+  host.innerHTML = "";
+  const fp = state.filterPath && state.nodes.has(state.filterPath) ? state.filterPath : null;
+  let base = state.tmPath && state.nodes.has(state.tmPath) ? state.tmPath : (fp || state.root);
+  if (fp && !inPath(base, fp)) base = fp;
+  const W = Math.max(320, host.clientWidth), H = Math.max(240, host.clientHeight);
+  const all = [];
+  tmLayout(base, 0, 0, W, H, 0, all);
+  const l0 = all.filter(p => p.level === 0), l1 = all.filter(p => p.level > 0);
+  const showLabels = $("#tmLabels")?.checked;
+
+  const svg = [`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="display:block" xmlns="http://www.w3.org/2000/svg">`];
+  const cell = (it, isParent) => {
+    const n = it.n, w = it.w, h = it.h;
+    const dc = dominantColor(n.path);
+    const dirFill = hexA(dc, isParent ? .1 : .17);
+    const fill = n.type === "dir" ? dirFill : fileColor(n);
+    const stroke = n.type === "dir" ? hexA(dc, isParent ? .38 : .5) : "rgba(255,255,255,.55)";
+    const txtCol = n.type === "dir" ? dc : "#fff";
+    const labelW = Math.max(0, Math.floor((w - 8) / 6.1));
+    const big = w > 60 && h > 18;
+    return `<g class="tm-cell" data-path="${esc(n.path)}" data-dir="${n.type === "dir" ? 1 : 0}">
+      <rect x="${it.x.toFixed(1)}" y="${it.y.toFixed(1)}" width="${Math.max(1, w).toFixed(1)}" height="${Math.max(1, h).toFixed(1)}" rx="2.5"
+        fill="${fill}" ${n.type === "file" ? `opacity=".92"` : ""} stroke="${stroke}" stroke-width="${isParent ? 1 : .8}"/>
+      ${showLabels && big ? `<text class="tm-txt" x="${(it.x + 4).toFixed(1)}" y="${(it.y + (isParent ? 14 : 11)).toFixed(1)}" style="fill:${txtCol};font-size:${isParent ? 9.5 : 9}px;font-weight:${isParent ? 600 : 500}">${esc(n.name.slice(0, labelW))}</text>` : ""}
+      ${showLabels && !isParent && h > 32 && w > 66 ? `<text class="tm-txt" x="${(it.x + 4).toFixed(1)}" y="${(it.y + 22).toFixed(1)}" style="fill:${txtCol};opacity:.72;font-size:8px">${fmtSize(n.size)}</text>` : ""}
+    </g>`;
+  };
+  for (const it of l0) svg.push(cell(it, true));
+  for (const it of l1) svg.push(cell(it, false));
+  svg.push("</svg>");
+  host.innerHTML = svg.join("");
+
+  $$("#tmSvg .tm-cell").forEach(g => {
+    g.onclick = () => select(g.dataset.path);
+    g.ondblclick = () => {
+      const n = state.nodes.get(g.dataset.path);
+      if (n?.type === "dir") { state.tmPath = n.path; renderTreemap(); select(n.path); }
+    };
+    g.onmouseenter = () => tmSide(g.dataset.path);
+  });
+
+  const parts = base.split("/"), acc = [];
+  $("#tmCrumbs").innerHTML = parts.map((part, i) => {
+    acc.push(part);
+    return `<button data-p="${esc(acc.join("/"))}">${esc(part)}</button>${i < parts.length - 1 ? "<i>/</i>" : ""}`;
+  }).join("");
+  $$("#tmCrumbs button").forEach(b => b.onclick = () => { state.tmPath = b.dataset.p; renderTreemap(); });
+  const shown = l0.length + l1.length;
+  const sum = l0.reduce((a, x) => a + (x.n.size || 0), 0);
+  $("#tmHint").textContent = `${shown} 个方块 · 合计 ${fmtSize(sum)} · 双击目录下钻`;
+  tmSide(base);
+}
+function dominantColor(path) {
+  const cnt = new Map();
+  for (const f of state.files) {
+    if (!inPath(f.path, path)) continue;
+    const c = state.communities.get(f.path);
+    if (c != null) cnt.set(c, (cnt.get(c) || 0) + 1);
+  }
+  let best = 0, bn = -1;
+  for (const [c, n] of cnt) if (n > bn) { bn = n; best = c; }
+  return COMM_COLORS[best % 8];
+}
+function dirLoc(p) { let s = 0; for (const f of state.files) if (inPath(f.path, p)) s += f.loc; return s; }
+function squarify(items, x, y, w, h) {
+  const out = [];
+  const total = items.reduce((a, b) => a + b.v, 0);
+  if (!total || w <= 0 || h <= 0) return out;
+  let rest = items.slice();
+  let cx = x, cy = y, cw = w, ch = h;
+  const scale = (cw * ch) / total;
+  while (rest.length) {
+    const row = [];
+    let rowSum = 0;
+    const short = Math.min(cw, ch);
+    for (const it of rest) {
+      const area = it.v * scale;
+      if (!row.length) { row.push(it); rowSum = area; continue; }
+      const curWorst = worst(row.map(r => r.v * scale), rowSum, short);
+      const newWorst = worst(row.concat(it).map(r => r.v * scale), rowSum + area, short);
+      if (newWorst <= curWorst) { row.push(it); rowSum += area; } else break;
+    }
+    const horiz = cw >= ch;
+    const thick = rowSum / (horiz ? cw : ch);
+    let off = 0;
+    for (const it of row) {
+      const len = (it.v * scale) / thick;
+      if (horiz) { out.push({ ...it, x: cx + off, y: cy, w: len, h: thick }); }
+      else { out.push({ ...it, x: cx, y: cy + off, w: thick, h: len }); }
+      off += len;
+    }
+    if (horiz) { cy += thick; ch -= thick; } else { cx += thick; cw -= thick; }
+    rest = rest.slice(row.length);
+    if (cw <= 0.5 || ch <= 0.5) break;
+  }
+  return out;
+}
+function worst(areas, sum, side) {
+  if (!areas.length || sum <= 0 || side <= 0) return Infinity;
+  const mx = Math.max(...areas), mn = Math.min(...areas);
+  const s2 = sum * sum, side2 = side * side;
+  return Math.max((side2 * mx) / s2, s2 / (side2 * mn));
+}
+function tmSide(path) {
+  const n = state.nodes.get(path); if (!n) return;
+  const sib = sortedChildren(parentOf(path) || state.root).filter(x => x.size > 0);
+  const rank = sib.findIndex(x => x.path === path) + 1;
+  const pct = state.stats.total ? (n.size / state.stats.total * 100) : 0;
+  const comm = state.communities.get(path);
+  $("#tmSide").innerHTML = `<div class="ins-title" style="font-size:12.5px">${esc(n.name)}</div>
+    <div class="ins-path">${esc(path)}</div>
+    <div class="ins-grid" style="grid-template-columns:1fr 1fr">
+      <div class="ins-cell"><div class="l">体积</div><div class="v">${fmtSize(n.size)}</div></div>
+      <div class="ins-cell"><div class="l">占全库</div><div class="v">${pct.toFixed(1)}%</div></div>
+      <div class="ins-cell"><div class="l">${n.type === "dir" ? "文件数" : "行数"}</div><div class="v">${fmtNum(n.type === "dir" ? n.count : n.loc)}</div></div>
+      <div class="ins-cell"><div class="l">同级排名</div><div class="v">${rank}/${sib.length}</div></div>
+    </div>
+    <div class="ins-sec">同类对比</div>
+    <div class="bars">${sib.slice(0, 8).map(x => `<div class="bar-row" style="grid-template-columns:76px 1fr 46px">
+      <span class="lb" title="${esc(x.name)}">${esc(x.name.length > 10 ? x.name.slice(0, 9) + "…" : x.name)}</span>
+      <span class="tr"><i style="width:${(x.size / Math.max(1, sib[0].size) * 100).toFixed(0)}%;background:${x.type === "dir" ? "#B9B3A4" : KIND_COLORS[x.kind] || "#9298A0"}"></i></span>
+      <span class="vv">${fmtSize(x.size)}</span></div>`).join("")}</div>
+    <div class="ins-sec">操作</div>
+    <button class="btn sm" id="tmGo" style="width:100%;justify-content:center">在树中定位</button>`;
+  $("#tmGo").onclick = () => { select(path); setView("tree"); renderTree(); };
+}
+
+/* ============================ 时间线（Gource 的生长思路） ============================ */
+function tlBuckets() {
+  const u = state.tlUnit, map = new Map();
+  for (const f of state.files) {
+    if (!f.mtime) continue;
+    const d = new Date(f.mtime * 1000);
+    let key, t, label;
+    if (u === "month") {
+      t = new Date(d.getFullYear(), d.getMonth(), 1).getTime();
+      key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      label = `${d.getMonth() + 1}月`;
+    } else if (u === "week") {
+      const off = (d.getDay() + 6) % 7;
+      const mon = new Date(d.getFullYear(), d.getMonth(), d.getDate() - off);
+      t = mon.getTime(); key = mon.toISOString().slice(0, 10); label = `${mon.getMonth() + 1}/${mon.getDate()}`;
+    } else {
+      t = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+      key = new Date(t).toISOString().slice(0, 10); label = `${d.getMonth() + 1}/${d.getDate()}`;
+    }
+    if (!map.has(key)) map.set(key, { key, t, label, files: [] });
+    map.get(key).files.push(f);
+  }
+  return [...map.values()].sort((a, b) => a.t - b.t);
+}
+function renderTimeline() {
+  const bs = tlBuckets();
+  const host = $("#tlSvg");
+  if (!host) return;
+  if (!bs.length) {
+    host.innerHTML = `<text x="20" y="40" font-size="12" fill="#9298A0">这批文件没有可用的修改时间</text>`;
+    $("#tlList").innerHTML = `<div class="empty">无时间数据</div>`;
+    return;
+  }
+  const W = Math.max(360, host.parentElement.clientWidth - 24), H = 190;
+  const padL = 30, padB = 26, padT = 12, padR = 10;
+  const iw = W - padL - padR, ih = H - padT - padB;
+  const max = Math.max(1, ...bs.map(b => b.files.length));
+  const bw = iw / bs.length;
+  const cut = state.tlCut;
+  const cutIdx = Math.floor(cut * bs.length);
+  let acc = 0;
+  const cum = bs.map(b => (acc += b.files.length));
+  const cmax = cum[cum.length - 1] || 1;
+  const pts = bs.map((b, i) => {
+    const x = padL + i * bw + bw / 2;
+    const y = padT + ih - (cum[i] / cmax) * ih;
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  });
+  let svg = `<svg class="tl-svg" viewBox="0 0 ${W} ${H}" width="100%" height="190" xmlns="http://www.w3.org/2000/svg">`;
+  // 网格
+  for (let g = 0; g <= 4; g++) {
+    const y = padT + ih - (ih * g / 4);
+    svg += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#EDEBE4" stroke-width="1"/>`;
+    svg += `<text x="${padL - 6}" y="${y + 3}" font-size="8.5" fill="#9298A0" text-anchor="end">${Math.round(max * g / 4)}</text>`;
+  }
+  bs.forEach((b, i) => {
+    const h = (b.files.length / max) * ih;
+    const x = padL + i * bw + bw * .18;
+    const w = Math.max(2, bw * .64);
+    const on = i <= cutIdx;
+    svg += `<rect class="tl-bar" data-i="${i}" x="${x.toFixed(1)}" y="${(padT + ih - h).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="1.5"
+      fill="${on ? "#3A5A8C" : "#D8D3C6"}" opacity="${on ? .82 : .6}" style="cursor:pointer"/>`;
+    if (bs.length <= 20 || i % Math.ceil(bs.length / 14) === 0) {
+      svg += `<text x="${(x + w / 2).toFixed(1)}" y="${H - 8}" font-size="8.5" fill="#9298A0" text-anchor="middle">${esc(b.label)}</text>`;
+    }
+  });
+  svg += `<polyline points="${pts.join(" ")}" fill="none" stroke="#B4472E" stroke-width="1.4" opacity=".8"/>`;
+  svg += `</svg>`;
+  host.innerHTML = svg;
+  $$("#tlSvg .tl-bar").forEach(el => el.onclick = () => {
+    const i = +el.dataset.i;
+    state.tlCut = (i + 1) / bs.length;
+    $("#tlRange").value = Math.round(state.tlCut * 100);
+    renderTimeline();
+  });
+  $("#tlStart").textContent = bs[0].label;
+  $("#tlEnd").textContent = bs[bs.length - 1].label;
+  const slice = bs[Math.max(0, Math.min(bs.length - 1, cutIdx))];
+  $("#tlSlice").textContent = slice ? `${slice.label} · ${slice.files.length} 个文件` : "全部";
+  const list = (slice ? slice.files : []).slice().sort((a, b) => b.size - a.size).slice(0, 60);
+  $("#tlList").innerHTML = list.length ? list.map(f => `<div class="tl-item" data-path="${esc(f.path)}">
+      <span class="dotc" style="background:${KIND_COLORS[f.kind]}"></span>
+      <span class="nm" title="${esc(f.path)}">${esc(f.path.replace(state.root + "/", ""))}</span>
+      <span class="d">${fmtSize(f.size)}</span></div>`).join("") : `<div class="empty">这个时间切片没有文件</div>`;
+  $$("#tlList .tl-item").forEach(el => el.onclick = () => select(el.dataset.path));
+}
+function playTimeline() {
+  if (state._playing) { state._playing = false; $("#playBtn").textContent = "▶ 回放生长"; return; }
+  state._playing = true; $("#playBtn").textContent = "⏸ 暂停";
+  let t = 0;
+  const step = () => {
+    if (!state._playing) return;
+    t += 0.012;
+    state.tlCut = Math.min(1, t);
+    $("#tlRange").value = Math.round(state.tlCut * 100);
+    renderTimeline();
+    if (state.tlCut < 1) requestAnimationFrame(step);
+    else { state._playing = false; $("#playBtn").textContent = "▶ 回放生长"; }
+  };
+  requestAnimationFrame(step);
+}
+
+/* ============================ 快照对比（WinDirStat / CodeCharta Delta） ============================ */
+function takeSnapshot(label) {
+  const files = {};
+  for (const f of state.files) files[f.path] = { s: f.size, m: f.mtime, l: f.loc };
+  return { ts: Date.now(), label: label || new Date().toLocaleString("zh-CN"), root: state.root, files, total: state.stats.total, count: state.files.length };
+}
+function loadSnaps() {
+  try { state.snapshots = JSON.parse(localStorage.getItem(LS_SNAP) || "[]"); } catch { state.snapshots = []; }
+}
+function saveSnaps() { try { localStorage.setItem(LS_SNAP, JSON.stringify(state.snapshots.slice(-6))); } catch {} }
+function demoSnapshot() {
+  const snap = takeSnapshot("30 天前（演示）");
+  snap.ts -= 30 * 864e5;
+  const paths = Object.keys(snap.files);
+  const drop = new Set(paths.filter((_, i) => i % 13 === 0).slice(0, Math.ceil(paths.length * .07)));
+  for (const p of drop) delete snap.files[p];
+  let added = 0;
+  for (const p of paths) {
+    if (drop.has(p)) continue;
+    const r = (p.length * 37) % 100;
+    if (r < 9) snap.files[p].s = Math.round(snap.files[p].s * (0.55 + (r % 5) * .1));
+    else if (r < 14) snap.files[p].s = Math.round(snap.files[p].s * 1.6);
+    if (r === 99 && added < 6) { added++; snap.files[p.replace(/(\.[^.]+)$/, "-old$1")] = { s: snap.files[p].s, m: snap.files[p].m - 86400, l: 40 }; }
+  }
+  snap.total = Object.values(snap.files).reduce((a, f) => a + f.s, 0);
+  snap.count = Object.keys(snap.files).length;
+  return snap;
+}
+function renderCompare() {
+  loadSnaps();
+  const body = $("#cmpBody");
+  if (!body) return;
+  const base = state.snapshots.length ? state.snapshots[state.snapshots.length - 1] : state.demoSnap;
+  if (!base) {
+    body.innerHTML = `<div class="card" style="padding:28px;text-align:center">
+      <div style="font-size:24px;opacity:.4;margin-bottom:8px">◑</div>
+      <div style="font-size:13px;font-weight:600;margin-bottom:6px">还没有基线快照</div>
+      <div class="hint" style="display:block;margin-bottom:14px">先拍一张快照；之后改动文件夹、重新载入，再回来就能看到增删改。</div>
+      <button class="btn primary sm" id="cmpFirst">拍下当前快照</button>
+      <button class="btn sm" id="cmpDemo2">载入 30 天前演示快照</button></div>`;
+    $("#cmpFirst").onclick = () => { state.snapshots.push(takeSnapshot()); saveSnaps(); renderCompare(); toast("快照已保存"); };
+    $("#cmpDemo2").onclick = () => { state.demoSnap = demoSnapshot(); renderCompare(); };
+    return;
+  }
+  const cur = takeSnapshot("当前");
+  const rows = [];
+  const keys = new Set([...Object.keys(base.files), ...Object.keys(cur.files)]);
+  for (const k of keys) {
+    const a = base.files[k], b = cur.files[k];
+    if (!a) rows.push({ p: k, t: "add", ds: b.s, a: 0, b: b.s });
+    else if (!b) rows.push({ p: k, t: "del", ds: -a.s, a: a.s, b: 0 });
+    else if (a.s !== b.s) rows.push({ p: k, t: b.s > a.s ? "up" : "down", ds: b.s - a.s, a: a.s, b: b.s });
+  }
+  rows.sort((x, y) => Math.abs(y.ds) - Math.abs(x.ds));
+  const adds = rows.filter(r => r.t === "add").length, dels = rows.filter(r => r.t === "del").length;
+  const totalDelta = cur.total - base.total;
+  const tag = { add: ["新增", "#3A5A8C"], del: ["删除", "#B4472E"], up: ["变大", "#A8741A"], down: ["变小", "#2F6F5E"] };
+  body.innerHTML = `<div class="snap">
+      <div class="snapcard"><div class="t">基线 · ${esc(base.label)}</div><div class="v">${fmtSize(base.total)}</div><div class="d">${base.count} 个文件 · ${new Date(base.ts).toLocaleDateString("zh-CN")}</div></div>
+      <div class="snapcard"><div class="t">当前</div><div class="v">${fmtSize(cur.total)}</div><div class="d">${cur.count} 个文件 · 差值 <b class="${totalDelta > 0 ? "up" : totalDelta < 0 ? "down" : "flat"}">${totalDelta > 0 ? "+" : ""}${fmtSize(Math.abs(totalDelta))}</b></div></div>
+    </div>
+    <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap">
+      <span class="tag blue">新增 ${adds}</span><span class="tag red">删除 ${dels}</span>
+      <span class="tag amber">变更 ${rows.length - adds - dels}</span>
+      <span class="hint" style="margin-left:auto">${base.label.includes("演示") ? "演示基线会在刷新后消失" : "基线存于本机 localStorage"}</span>
+    </div>
+    <div class="card" style="overflow:hidden">
+      <div class="diffrow" style="background:var(--panel-2);font-size:10px;color:var(--ink-3);letter-spacing:.05em">
+        <span></span><span>路径</span><span class="num">基线</span><span class="num">当前</span><span class="num">变化</span></div>
+      ${rows.slice(0, 200).map(r => `<div class="diffrow" data-path="${esc(r.p)}" style="cursor:pointer">
+        <span style="color:${tag[r.t][1]};font-size:11px">${r.t === "add" ? "＋" : r.t === "del" ? "－" : r.t === "up" ? "↑" : "↓"}</span>
+        <span class="p" title="${esc(r.p)}">${esc(r.p.replace(state.root + "/", ""))}</span>
+        <span class="num">${r.a ? fmtSize(r.a) : "—"}</span>
+        <span class="num">${r.b ? fmtSize(r.b) : "—"}</span>
+        <span class="dd" style="color:${tag[r.t][1]}">${r.ds > 0 ? "+" : ""}${fmtSize(Math.abs(r.ds))}</span></div>`).join("") || `<div class="empty" style="padding:26px">与基线完全一致，没有变化。</div>`}
+    </div>`;
+  $$("#cmpBody .diffrow[data-path]").forEach(el => el.onclick = () => { if (state.nodes.has(el.dataset.path)) { select(el.dataset.path); } else toast("这个文件已不存在于当前快照"); });
+}
+
+/* ============================ 审计报告 ============================ */
+function buildReport() {
+  const s = state.stats, L = [];
+  const deg = p => (state.adj.get(p)?.out.length || 0) + (state.adj.get(p)?.in.length || 0);
+  L.push(`# ${state.root} · 文件夹审计报告`, "");
+  L.push(`> 生成于 ${new Date().toLocaleString("zh-CN")} · 数据源：${state.source === "demo" ? "内置演示快照" : state.root}`, "");
+  L.push("## 概览", "");
+  L.push(`| 指标 | 值 |`, `|---|---|`);
+  L.push(`| 文件 / 目录 | ${s.files} / ${s.dirs} |`);
+  L.push(`| 总体积 | ${fmtSize(s.total)} |`);
+  L.push(`| 代码行 | ${s.loc} |`);
+  L.push(`| 依赖边 | ${s.edgeCount}（${s.extracted} 显式 / ${s.inferred} 推断） |`);
+  L.push(`| 循环依赖 | ${state.cycles.length} 处 |`);
+  L.push(`| 分层违规 | ${state.violations.length} 条 |`);
+  L.push(`| 孤立文件 | ${s.isolated.length} 个 |`);
+  L.push(`| 最深层级 | ${s.maxDepth} |`);
+  L.push(`| 健康分 | ${healthScore()} / 100 |`, "");
+  L.push("## 构成", "");
+  for (const [k, v] of Object.entries(s.kinds).sort((a, b) => b[1] - a[1])) L.push(`- ${KIND_NAMES[k] || k}：${v} 个`);
+  L.push("", "## 枢纽节点 God Nodes", "");
+  const gods = s.gods.filter(f => deg(f.path) > 0).slice(0, 10);
+  if (gods.length) gods.forEach((f, i) => L.push(`${i + 1}. \`${f.path}\` — 度数 ${deg(f.path)}，${fmtSize(f.size)}`));
+  else L.push("_没有依赖边，无法计算枢纽。_");
+  L.push("", "## 循环依赖", "");
+  if (state.cycles.length) state.cycles.slice(0, 10).forEach((c, i) => L.push(`${i + 1}. ${c.paths.map(p => "`" + p + "`").join(" → ")}`));
+  else L.push("_未检测到环，依赖方向健康。_");
+  L.push("", "## 分层违规", "");
+  if (state.violations.length) state.violations.slice(0, 15).forEach(v => L.push(`- [${v.from} → ${v.to}] \`${v.s}\` → \`${v.t}\``));
+  else L.push("_全部规则通过。_");
+  L.push("", "## 体积 Top 10", "");
+  s.sorted.slice(0, 10).forEach((f, i) => L.push(`${i + 1}. \`${f.path}\` — ${fmtSize(f.size)}（${f.loc} 行）`));
+  L.push("", "## 社区划分", "");
+  state.commList.slice(0, 8).forEach((c, i) => L.push(`- 社区 ${i + 1}：${c.paths.length} 个文件，${fmtSize(c.size)}，集中在 \`${c.dir || "(散落)"}\``));
+  L.push("", "## 建议提问", "");
+  L.push("- 哪条依赖链最长，拆哪里收益最大？");
+  L.push("- 体积最大的目录里，哪些是生成物、可以移出版本库？");
+  L.push("- 循环依赖里，哪一个是最小的可拆点？");
+  L.push("- 孤立文件是否已经废弃？");
+  L.push("", "---", "_由「卷宗 Folder Atlas」本地生成，未上传任何文件内容。_");
+  return L.join("\n");
+}
+function renderReport() { const t = $("#reportText"); if (t) t.value = buildReport(); }
+
+/* ============================ 命令面板 ============================ */
+let palIdx = 0, palItems = [];
+function openPalette() {
+  $("#palette").classList.add("on");
+  const inp = $("#paletteInput"); inp.value = ""; inp.focus();
+  palItems = buildPalette(""); palIdx = 0; drawPalette();
+}
+function closePalette() { $("#palette").classList.remove("on"); }
+function buildPalette(q) {
+  const out = [];
+  const cmds = [
+    { label: "跳转：总览", act: () => setView("overview") },
+    { label: "跳转：目录树", act: () => setView("tree") },
+    { label: "跳转：结构图", act: () => setView("graph") },
+    { label: "跳转：体量地图", act: () => setView("size") },
+    { label: "跳转：时间线", act: () => setView("time") },
+    { label: "跳转：快照对比", act: () => setView("compare") },
+    { label: "动作：拍快照", act: () => { state.snapshots.push(takeSnapshot()); saveSnaps(); toast("快照已保存"); } },
+    { label: "动作：回放生长", act: () => { setView("time"); playTimeline(); } },
+    { label: "动作：导出审计报告", act: () => dlFile("GRAPH_REPORT.md", buildReport(), "text/markdown") },
+    { label: "动作：载入文件夹", act: () => $("#dirInput").click() },
+  ];
+  const ql = q.trim().toLowerCase();
+  for (const c of cmds) if (!ql || c.label.toLowerCase().includes(ql)) out.push({ kind: "cmd", label: c.label, sub: "命令", act: c.act });
+  const pool = ql ? state.files.concat(state.dirs).filter(n => n.path.toLowerCase().includes(ql)).slice(0, 40)
+    : state.stats.gods.slice(0, 12);
+  for (const n of pool) out.push({ kind: "file", label: n.path.replace(state.root + "/", ""), sub: n.type === "dir" ? "目录" : fmtSize(n.size), act: () => { select(n.path); setView(n.type === "dir" ? "tree" : "graph"); } });
+  return out.slice(0, 60);
+}
+function drawPalette() {
+  const box = $("#paletteRes");
+  box.innerHTML = palItems.map((it, i) => `<div class="pres ${i === palIdx ? "on" : ""}" data-i="${i}">
+    <span style="font-family:var(--mono);font-size:10px;opacity:.6">${it.kind === "cmd" ? "⌘" : "◦"}</span>
+    <span class="pp">${esc(it.label)}</span><span class="kk">${esc(it.sub)}</span></div>`).join("") || `<div class="empty">没有匹配项</div>`;
+  $("#palCount").textContent = palItems.length + " 项";
+  $$("#paletteRes .pres").forEach(el => el.onclick = () => { const it = palItems[+el.dataset.i]; closePalette(); it.act(); });
+  const on = box.querySelector(".pres.on"); if (on) on.scrollIntoView({ block: "nearest" });
+}
+function runPalette() { const it = palItems[palIdx]; if (!it) return; closePalette(); it.act(); }
+
+/* ============================ 项目卡弹窗 ============================ */
+let pmEditing = null, pmPath = "";
+function openProjectModal(project, path) {
+  pmEditing = project || null; pmPath = path || state.selected || state.root;
+  $("#pmTitle").textContent = project ? "编辑项目卡" : "新建项目卡";
+  $("#pmName").value = project?.name || baseOf(pmPath) || state.root;
+  $("#pmPath").value = project?.path ?? (pmPath === state.root ? "" : pmPath);
+  $("#pmStatus").value = project?.status || "active";
+  $("#pmProgress").value = project?.progress ?? 20;
+  $("#pmTags").value = (project?.tags || []).join(", ");
+  $("#pmNote").value = project?.note || "";
+  $("#projectModal").classList.add("on");
+  setTimeout(() => $("#pmName").focus(), 50);
+}
+function saveProjectModal() {
+  const p = {
+    id: pmEditing?.id || "p" + Date.now(),
+    name: $("#pmName").value.trim() || "未命名项目",
+    path: $("#pmPath").value.trim(),
+    status: $("#pmStatus").value,
+    progress: clamp(+$("#pmProgress").value || 0, 0, 100),
+    tags: $("#pmTags").value.split(/[,，]/).map(s => s.trim()).filter(Boolean),
+    note: $("#pmNote").value.trim(),
+  };
+  const i = state.projects.findIndex(x => x.id === p.id);
+  if (i >= 0) state.projects[i] = p; else state.projects.push(p);
+  saveProjects(); renderProjects(); $("#projectModal").classList.remove("on"); toast(i >= 0 ? "项目卡已更新" : "项目卡已创建");
+}
+
+/* ============================ 导入 ============================ */
+function dlFile(name, text, mime) {
+  const blob = new Blob([text], { type: (mime || "text/plain") + ";charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+}
+async function importEntries(entries) {
+  $("#stStatus").textContent = "● SCANNING";
+  const t0 = performance.now();
+  try {
+    const raw = await rawFromEntries(entries);
+    if (!raw || !raw.nodes.length) { toast("没有读到文件"); return; }
+    buildModel(raw, "local");
+    state.snapshots = []; loadSnaps();
+    collapsed.clear(); state.tmPath = ""; state.selected = null;
+    $("#stStatus").textContent = "● READY";
+    toast(`已载入 ${raw.meta.files} 个文件 · ${Math.round(performance.now() - t0)}ms`);
+  } catch (e) {
+    console.error(e); $("#stStatus").textContent = "● ERROR"; toast("读取失败：" + e.message);
+  }
+}
+async function rawFromEntries(entries) {
+  const nodes = [], dirs = new Set(), pend = [];
+  const root = entries[0]?.rel.split("/")[0] || "folder";
+  dirs.add(root);
+  let fileCount = 0;
+  for (const { file, rel } of entries) {
+    const parts = rel.split("/");
+    if (parts.some(p => SKIP_NAMES.has(p))) continue;
+    if (++fileCount > 4000) break;
+    let acc = parts[0];
+    for (let i = 1; i < parts.length - 1; i++) {
+      acc += "/" + parts[i];
+      if (!dirs.has(acc)) { dirs.add(acc); nodes.push({ path: acc, name: parts[i], type: "dir" }); }
+    }
+    const ext = extOf(file.name);
+    const n = { path: rel, name: file.name, type: "file", size: file.size, mtime: Math.floor((file.lastModified || Date.now()) / 1000), ext, loc: 0, imports: [] };
+    nodes.push(n);
+    if (TEXT_EXT.has(ext)) {
+      pend.push(readTextFile(file).then(txt => {
+        if (!txt) return;
+        n.loc = txt.split("\n").length;
+        const refs = [];
+        let m;
+        if (ext === ".py") { PY_IMPORT_RE.lastIndex = 0; while ((m = PY_IMPORT_RE.exec(txt))) refs.push((m[1] || m[2] || "").replace(/\./g, "/")); }
+        else if ([".js", ".mjs", ".ts", ".tsx", ".jsx", ".vue", ".svelte"].includes(ext)) { JS_IMPORT_RE.lastIndex = 0; while ((m = JS_IMPORT_RE.exec(txt))) { const r = m[1] || m[2] || m[3]; if (r && r.startsWith(".")) refs.push(r); } }
+        else if ([".html", ".htm"].includes(ext)) { HTML_REF_RE.lastIndex = 0; while ((m = HTML_REF_RE.exec(txt))) { const r = m[1]; if (r && !/^(https?:|\/\/|data:|mailto:)/.test(r)) refs.push(r); } }
+        else if (ext === ".md") { MD_LINK_RE.lastIndex = 0; while ((m = MD_LINK_RE.exec(txt))) refs.push(m[1]); }
+        n.imports = refs.slice(0, 30);
+      }).catch(() => {}));
+    }
+  }
+  await Promise.all(pend);
+  const pathSet = new Set(nodes.filter(n => n.type === "file").map(n => n.path));
+  const byName = new Map();
+  for (const p of pathSet) { const b = baseOf(p); (byName.get(b) || byName.set(b, []).get(b)).push(p); }
+  const resolve = (src, ref) => {
+    const base = dirOf(src);
+    const c = normJoin(base, ref);
+    for (const s of ["", ".py", ".js", ".mjs", ".ts", ".html", ".md", ".json", "/index.js", "/index.ts", "/__init__.py", "/README.md"]) {
+      if (pathSet.has(c + s) && c + s !== src) return c + s;
+    }
+    if (ref.startsWith(".")) {
+      const tail = ref.split("/").pop();
+      const hits = (byName.get(tail) || []).filter(p => p !== src);
+      if (hits.length === 1) return hits[0];
+    }
+    return null;
+  };
+  const edges = [];
+  for (const n of nodes) {
+    if (n.type !== "file" || !n.imports.length) continue;
+    const outs = new Set();
+    for (const r of n.imports) { const t = resolve(n.path, r); if (t) outs.add(t); }
+    n.imports = [...outs];
+    for (const t of outs) edges.push({ source: n.path, target: t, kind: "EXTRACTED", weight: 1 });
+  }
+  return { root, nodes, edges, meta: { files: nodes.filter(n => n.type === "file").length } };
+}
+async function entriesFromDataTransfer(dt) {
+  const out = [];
+  const walk = async (entry, rel) => {
+    if (entry.isFile) {
+      const file = await new Promise((res, rej) => entry.file(res, rej));
+      out.push({ file, rel });
+    } else if (entry.isDirectory) {
+      const reader = entry.createReader();
+      const readAll = () => new Promise((res, rej) => reader.readEntries(res, rej));
+      let batch;
+      while ((batch = await readAll()).length) for (const e of batch) await walk(e, rel + "/" + e.name);
+    }
+  };
+  const items = Array.from(dt.items || []);
+  for (const it of items) {
+    const entry = it.webkitGetAsEntry?.();
+    if (entry) await walk(entry, entry.name);
+  }
+  return out;
+}
+
+/* ============================ 绑定 & 启动 ============================ */
+function bind() {
+  $("#dirInput").onchange = e => {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    importEntries(files.map(f => ({ file: f, rel: f.webkitRelativePath || f.name })));
+    e.target.value = "";
+  };
+  $("#importBtn").onclick = () => $("#dirInput").click();
+  $("#openPalette").onclick = openPalette;
+  $("#paletteInput").oninput = e => { palItems = buildPalette(e.target.value); palIdx = 0; drawPalette(); };
+  $("#paletteInput").onkeydown = e => {
+    if (e.key === "Escape") closePalette();
+    else if (e.key === "ArrowDown") { e.preventDefault(); palIdx = Math.min(palItems.length - 1, palIdx + 1); drawPalette(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); palIdx = Math.max(0, palIdx - 1); drawPalette(); }
+    else if (e.key === "Enter") { e.preventDefault(); runPalette(); }
+  };
+  $("#palette").onclick = e => { if (e.target.id === "palette") closePalette(); };
+  document.addEventListener("keydown", e => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openPalette(); }
+    if (e.key === "Escape") { closePalette(); $("#projectModal").classList.remove("on"); }
+  });
+  $("#snapshotBtn").onclick = () => { state.snapshots.push(takeSnapshot()); saveSnaps(); toast("快照已保存，可在「快照对比」查看"); };
+  $("#exportBtn").onclick = () => { setView("report"); dlFile("GRAPH_REPORT.md", buildReport(), "text/markdown"); };
+  $("#inspClose").onclick = () => $("#inspector").classList.add("hide");
+  $("#addProject").onclick = () => openProjectModal(null, state.selected || state.root);
+  $("#pmClose").onclick = $("#pmCancel").onclick = () => $("#projectModal").classList.remove("on");
+  $("#pmSave").onclick = saveProjectModal;
+  $("#projectModal").onclick = e => { if (e.target.id === "projectModal") $("#projectModal").classList.remove("on"); };
+  $("#treeSort").onclick = e => {
+    const b = e.target.closest("button"); if (!b) return;
+    state.treeSort = b.dataset.v;
+    $$("#treeSort button").forEach(x => x.classList.toggle("on", x === b));
+    renderTree();
+  };
+  $("#treeDirsOnly").onchange = renderTree;
+  $("#treeWithSize").onchange = renderTree;
+  $("#treeDepth").oninput = e => {
+    state.treeDepth = +e.target.value;
+    $("#treeDepthV").textContent = state.treeDepth >= 8 ? "全部" : state.treeDepth + " 层";
+    renderTree();
+  };
+  $("#copyTree").onclick = () => navigator.clipboard?.writeText(asciiTree()).then(() => toast("树已复制")).catch(() => toast("复制失败"));
+  $("#dlTree").onclick = () => dlFile("TREE.md", "# " + state.root + "\n\n```\n" + asciiTree() + "\n```\n", "text/markdown");
+  $("#graphMode").onclick = e => {
+    const b = e.target.closest("button"); if (!b) return;
+    state.graphMode = b.dataset.v; syncGraphMode();
+    $("#gColor").value = state.graphMode === "module" ? "community" : "kind";
+    renderGraph();
+  };
+  ["gShowLabels", "gShowInferred", "gHideIsolated"].forEach(id => $("#" + id).onchange = renderGraph);
+  $("#gColor").onchange = () => {
+    for (const n of gv.nodes) n.color = colorize(n);
+    drawGraph();
+  };
+  $("#graphFit").onclick = () => { fitGraph(); };
+  $("#zin").onclick = () => { gv.zoom = clamp(gv.zoom * 1.25, .25, 4); drawGraph(); };
+  $("#zout").onclick = () => { gv.zoom = clamp(gv.zoom / 1.25, .25, 4); drawGraph(); };
+  $("#zreset").onclick = () => { gv.zoom = 1; gv.pan = { x: 0, y: 0 }; drawGraph(); };
+
+  const cv = $("#graphCanvas");
+  cv.addEventListener("mousedown", e => {
+    const r = cv.getBoundingClientRect();
+    const n = pickNode(e.clientX - r.left, e.clientY - r.top);
+    gv.drag = n ? { kind: "node", n } : { kind: "pan", x: e.clientX, y: e.clientY, px: gv.pan.x, py: gv.pan.y };
+    gv.autoFit = false;
+    if (n) { gv.sel = n.id; select(n.id); drawGraph(); }
+    cv.classList.add("drag");
+  });
+  window.addEventListener("mousemove", e => {
+    if (!gv.drag) {
+      const r = cv.getBoundingClientRect();
+      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
+      const n = pickNode(e.clientX - r.left, e.clientY - r.top);
+      if (n !== gv.hover) { gv.hover = n; drawGraph(); }
+      const tip = $("#gtip");
+      if (n) {
+        tip.innerHTML = `<b>${esc(n.label)}</b><br><span class="m">${esc(n.id)}</span><br>${n.sub}${n.deg ? " · 度数 " + Math.round(n.deg) : ""}`;
+        tip.style.left = Math.min(gv.w - 280, e.clientX - r.left + 12) + "px";
+        tip.style.top = (e.clientY - r.top + 14) + "px";
+        tip.style.opacity = 1;
+      } else tip.style.opacity = 0;
+      return;
+    }
+    if (gv.drag.kind === "node") {
+      const r = cv.getBoundingClientRect();
+      const n = gv.drag.n;
+      n.x = (e.clientX - r.left - gv.w / 2 - gv.pan.x) / gv.zoom;
+      n.y = (e.clientY - r.top - gv.h / 2 - gv.pan.y) / gv.zoom;
+      n.vx = n.vy = 0; gv.alpha = Math.max(gv.alpha, .35); drawGraph();
+    } else {
+      gv.pan.x = gv.drag.px + (e.clientX - gv.drag.x);
+      gv.pan.y = gv.drag.py + (e.clientY - gv.drag.y);
+      drawGraph();
+    }
+  });
+  window.addEventListener("mouseup", () => { gv.drag = null; cv.classList.remove("drag"); });
+  cv.addEventListener("wheel", e => {
+    e.preventDefault(); gv.autoFit = false;
+    const r = cv.getBoundingClientRect();
+    const mx = e.clientX - r.left, my = e.clientY - r.top;
+    const wx = (mx - gv.w / 2 - gv.pan.x) / gv.zoom, wy = (my - gv.h / 2 - gv.pan.y) / gv.zoom;
+    const nz = clamp(gv.zoom * (e.deltaY < 0 ? 1.12 : .89), .25, 4);
+    gv.pan.x = mx - gv.w / 2 - wx * nz;
+    gv.pan.y = my - gv.h / 2 - wy * nz;
+    gv.zoom = nz; drawGraph();
+  }, { passive: false });
+  cv.addEventListener("dblclick", e => {
+    const r = cv.getBoundingClientRect();
+    const n = pickNode(e.clientX - r.left, e.clientY - r.top);
+    if (n) { state.selected = n.id; state.graphMode = "local"; syncGraphMode(); renderGraph(); }
+  });
+
+  $("#tmMode").onclick = e => {
+    const b = e.target.closest("button"); if (!b) return;
+    state.tmMode = b.dataset.v; $$("#tmMode button").forEach(x => x.classList.toggle("on", x === b)); renderTreemap();
+  };
+  $("#tmLabels").onchange = renderTreemap;
+  $("#tlUnit").onclick = e => {
+    const b = e.target.closest("button"); if (!b) return;
+    state.tlUnit = b.dataset.v; $$("#tlUnit button").forEach(x => x.classList.toggle("on", x === b)); state.tlCut = 1; renderTimeline();
+  };
+  $("#playBtn").onclick = playTimeline;
+  $("#tlRange").oninput = e => { state.tlCut = +e.target.value / 100; renderTimeline(); };
+  $("#snapNow").onclick = () => { state.snapshots.push(takeSnapshot()); saveSnaps(); renderCompare(); toast("快照已保存"); };
+  $("#snapDemo").onclick = () => { state.demoSnap = demoSnapshot(); renderCompare(); toast("已生成演示基线"); };
+  $("#snapClear").onclick = () => { state.snapshots = []; state.demoSnap = null; saveSnaps(); renderCompare(); };
+  $("#repCopy").onclick = () => navigator.clipboard?.writeText(buildReport()).then(() => toast("报告已复制")).catch(() => toast("复制失败"));
+  $("#repDl").onclick = () => dlFile("GRAPH_REPORT.md", buildReport(), "text/markdown");
+  $("#repJson").onclick = () => dlFile(state.root + ".atlas.json", JSON.stringify({
+    root: state.root, generatedAt: new Date().toISOString(),
+    stats: { files: state.stats.files, dirs: state.stats.dirs, bytes: state.stats.total, loc: state.stats.loc, edges: state.stats.edgeCount },
+    nodes: [...state.nodes.values()].map(n => ({ path: n.path, type: n.type, size: n.size, loc: n.loc, mtime: n.mtime })),
+    edges: state.edges, communities: state.commList.map(c => ({ id: c.id, paths: c.paths })), cycles: state.cycles,
+  }, null, 2), "application/json");
+
+  // 尺寸变化后自动重排 treemap（初次测量可能早于布局稳定）
+  if (window.ResizeObserver) {
+    const ro = new ResizeObserver(() => {
+      if (state.view !== "size") return;
+      const host = $("#tmSvg"), svg = host?.querySelector("svg");
+      if (!svg) return;
+      const dh = Math.abs(+svg.getAttribute("height") - host.clientHeight);
+      const dw = Math.abs(+svg.getAttribute("width") - host.clientWidth);
+      if (dh > 2 || dw > 2) { clearTimeout(state._tmRO); state._tmRO = setTimeout(renderTreemap, 50); }
+    });
+    ro.observe($("#tmSvg"));
+  }
+
+  window.addEventListener("resize", () => {
+    clearTimeout(state._rz);
+    state._rz = setTimeout(() => {
+      if (state.view === "graph") { resizeGraph(); drawGraph(); }
+      if (state.view === "size") renderTreemap();
+      if (state.view === "time") renderTimeline();
+    }, 120);
+  });
+
+  // drag & drop 整个窗口
+  const overlay = document.createElement("div");
+  overlay.style.cssText = "position:fixed;inset:0;z-index:300;display:none;place-items:center;background:rgba(244,243,239,.88);backdrop-filter:blur(3px);font-size:14px;color:#22252A;border:2px dashed #B4472E;margin:10px;border-radius:14px";
+  overlay.textContent = "松手载入这个文件夹";
+  overlay.id = "dropOverlay";
+  document.body.appendChild(overlay);
+  let dragDepth = 0;
+  window.addEventListener("dragenter", e => { e.preventDefault(); dragDepth++; overlay.style.display = "grid"; });
+  window.addEventListener("dragover", e => e.preventDefault());
+  window.addEventListener("dragleave", e => { if (--dragDepth <= 0) overlay.style.display = "none"; });
+  window.addEventListener("drop", async e => {
+    e.preventDefault(); dragDepth = 0; overlay.style.display = "none";
+    const entries = await entriesFromDataTransfer(e.dataTransfer);
+    if (entries.length) importEntries(entries);
+  });
+}
+function fitGraph() {
+  if (!gv.nodes.length) return;
+  if (gv.cv && gv.cv.parentElement) {
+    const r = gv.cv.parentElement.getBoundingClientRect();
+    if (Math.abs(r.width - gv.w) > 2 || Math.abs(r.height - gv.h) > 2) resizeGraph();
+  }
+  // 把布局坐标直接归一化到画布：比调 zoom 更稳，且是幂等的
+  let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+  for (const n of gv.nodes) {
+    minX = Math.min(minX, n.x); maxX = Math.max(maxX, n.x);
+    minY = Math.min(minY, n.y); maxY = Math.max(maxY, n.y);
+  }
+  const bw = Math.max(1, maxX - minX), bh = Math.max(1, maxY - minY);
+  const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+  const s = clamp(Math.min((gv.w - 130) / bw, (gv.h - 130) / bh), 0.05, 1.5);
+  for (const n of gv.nodes) {
+    n.x = (n.x - cx) * s; n.y = (n.y - cy) * s; n.vx = 0; n.vy = 0;
+  }
+  gv.zoom = 1; gv.pan = { x: 0, y: 0 };
+  drawGraph();
+}
+function boot() {
+  window.state = state;
+  bind();
+  const raw = JSON.parse($("#demoData").textContent || "{}");
+  if (!raw.nodes || !raw.nodes.length) {
+    $("#stStatus").textContent = "● EMPTY";
+    toast("演示数据缺失，请载入文件夹");
+    return;
+  }
+  buildModel(raw, "demo");
+  state.tlCut = 1;
+  loadSnaps();
+  renderTimeline();
+  setTimeout(() => { resizeGraph(); }, 60);
+}
+boot();
+
+/* === END === */
+
+
+
+</script>
+</body>
+</html>

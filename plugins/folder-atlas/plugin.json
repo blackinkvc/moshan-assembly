@@ -1,0 +1,17 @@
+{
+ "schema": "moshan.plugin/1",
+ "id": "folder-atlas",
+ "name": "卷宗",
+ "version": "0.1.0",
+ "summary": "把一个文件夹变成可查询的结构图谱：目录树、体量地图、依赖图、循环与分层违规、项目卡、时间线、快照对比、审计报告。",
+ "note": "网页版预览，尚未注册进工作台与插件市场",
+ "category": "dev",
+ "glyph": "ext",
+ "group": "plugin",
+ "kind": "static",
+ "entry": "preview.html",
+ "url": "preview.html",
+ "open": "embed",
+ "requires": { "python": ">=3.9", "third_party": [] },
+ "store": { "tags": ["文件夹", "图谱", "项目管理", "可视化"] }
+}
