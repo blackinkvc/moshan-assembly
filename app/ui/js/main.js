@@ -31,6 +31,7 @@ import { viewRefine } from "./views/refine.js";
 import { viewPlugins, mountPluginsNav } from "./views/plugins.js";
 import { viewToolbox, mountToolboxNav } from "./views/toolbox.js";
 import { flowView, mountFlowNav } from "./views/flow.js";
+import { viewStudio } from "./views/studio.js";
 
 // 侧栏分三组，按「这是什么」而不是按功能多寡排：
 //   装配台      —— 总览，不属于任何一条流程；
@@ -42,6 +43,9 @@ import { flowView, mountFlowNav } from "./views/flow.js";
 //                  以及仓库里还没装的。
 const NAV = [
   { id: "home", nm: "装配台", ico: "shell" },
+  // 工作室排在最前、不归任何一组：它不是「装配流程的一步」，
+  // 而是另一个入口 —— 装配台是把现成的软件装起来，工作室是从零做软件。
+  { id: "studio", nm: "工作室", ico: "spark" },
   { grp: "装配", id: "scenes", nm: "场景", ico: "layers" },
   { grp: "装配", id: "drafts", nm: "草稿箱", ico: "clock" },
   { grp: "资源", id: "refine", nm: "顷刻炼化", ico: "spark" },
@@ -55,6 +59,7 @@ const TAIL = [{ grp: "工作台", id: "toolbox", nm: "工作台", ico: "tool" }]
 
 const CRUMB = {
   home: "装配台",
+  studio: "工作室",
   scenes: "场景",
   drafts: "草稿箱",
   need: "一句话需求",
@@ -248,7 +253,7 @@ function renderNav() {
 /* 侧栏是「装配台 / 装配 / 资源」三组，面包屑得跟它说同一件事：
    顶层页面（装配台、场景、模块制作、草稿箱）只写自己，不再挂一个「装配台 ›」；
    只有从场景展开的那条八步流水线，才写成「装配 › 当前步」。 */
-const TOP_LEVEL = new Set(["home", "scenes", "maker", "drafts", "refine", "plugins", "toolbox"]);
+const TOP_LEVEL = new Set(["home", "studio", "scenes", "maker", "drafts", "refine", "plugins", "toolbox"]);
 
 function renderCrumb() {
   const { name, param } = parse();
@@ -280,6 +285,7 @@ function cycleTheme() {
 function commands() {
   const list = [
     { grp: "页面", nm: "装配台", ico: "shell", run: () => go("home") },
+    { grp: "页面", nm: "工作室", ico: "spark", run: () => go("studio") },
     { grp: "页面", nm: "场景", ico: "layers", run: () => go("scenes") },
     { grp: "页面", nm: "顷刻炼化", ico: "spark", run: () => go("refine") },
     { grp: "页面", nm: "模块制作", ico: "box", run: () => go("maker") },
@@ -522,6 +528,7 @@ async function boot() {
   buildShell(root);
 
   register("home", viewHome, mountHomeNav);
+  register("studio", viewStudio);
   register("scenes", viewScenes, mountScenesNav);
   /* 装配这条线：每一步都是「左树 / 中签 / 右说明 / 底进度」同一个壳，
      树是同一棵（views/flow-rail.js），切步就是切签。 */

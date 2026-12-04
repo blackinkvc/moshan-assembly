@@ -1,0 +1,6 @@
+{
+  "name": "moshan-assembly-ui",
+  "private": true,
+  "type": "module",
+  "description": "装配台前端（纯静态 ES 模块）。type=module 是为了让 tools/ 下的 CLI 能直接 import 这里的模型层，共用同一套校验与构建逻辑。"
+}

@@ -1,7 +1,9 @@
 // bridge.js —— 与 Tauri 壳的唯一通道。
 // 在浏览器里直接打开 ui/index.html 时自动降级到 localStorage，界面不会因此崩。
 
-const TAURI = window.__TAURI__;
+// 用 typeof 兜一下：这个模块也会被 node 里的 CLI 间接 import（工程导入导出要复用），
+// 直接写 window.__TAURI__ 会在没有 window 的环境里当场抛错。
+const TAURI = typeof window !== "undefined" ? window.__TAURI__ : null;
 const core = TAURI && TAURI.core;
 const ev = TAURI && TAURI.event;
 

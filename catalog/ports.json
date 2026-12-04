@@ -1,0 +1,743 @@
+{
+  "ports": {
+    "media.download": {
+      "in": [
+        [
+          "url",
+          "url"
+        ]
+      ],
+      "out": [
+        [
+          "files",
+          "files"
+        ]
+      ],
+      "label": "下载"
+    },
+    "media.stream": {
+      "in": [
+        [
+          "items",
+          "items"
+        ]
+      ],
+      "out": [
+        [
+          "event",
+          "event"
+        ]
+      ],
+      "label": "播放"
+    },
+    "media.library": {
+      "in": [
+        [
+          "files",
+          "files"
+        ]
+      ],
+      "out": [
+        [
+          "items",
+          "items"
+        ]
+      ],
+      "label": "媒体库"
+    },
+    "media.transcode": {
+      "in": [
+        [
+          "files",
+          "files"
+        ]
+      ],
+      "out": [
+        [
+          "files",
+          "files"
+        ]
+      ],
+      "label": "硬件转码"
+    },
+    "media.music": {
+      "in": [
+        [
+          "files",
+          "files"
+        ]
+      ],
+      "out": [
+        [
+          "items",
+          "items"
+        ]
+      ],
+      "label": "音乐库"
+    },
+    "note.store": {
+      "in": [
+        [
+          "text",
+          "text"
+        ]
+      ],
+      "out": [
+        [
+          "items",
+          "items"
+        ]
+      ],
+      "label": "笔记存储"
+    },
+    "note.edit": {
+      "in": [
+        [
+          "text",
+          "text"
+        ]
+      ],
+      "out": [
+        [
+          "text",
+          "text"
+        ]
+      ],
+      "label": "编辑器"
+    },
+    "note.search": {
+      "in": [
+        [
+          "text",
+          "text"
+        ]
+      ],
+      "out": [
+        [
+          "items",
+          "items"
+        ]
+      ],
+      "label": "笔记内搜索"
+    },
+    "search.fulltext": {
+      "in": [
+        [
+          "text",
+          "text"
+        ]
+      ],
+      "out": [
+        [
+          "items",
+          "items"
+        ]
+      ],
+      "label": "全文索引"
+    },
+    "db.relational": {
+      "in": [
+        [
+          "json",
+          "json"
+        ]
+      ],
+      "out": [
+        [
+          "rows",
+          "rows"
+        ]
+      ],
+      "label": "关系库"
+    },
+    "cache.kv": {
+      "in": [
+        [
+          "json",
+          "json"
+        ]
+      ],
+      "out": [
+        [
+          "json",
+          "json"
+        ]
+      ],
+      "label": "键值缓存"
+    },
+    "storage.object": {
+      "in": [
+        [
+          "files",
+          "files"
+        ]
+      ],
+      "out": [
+        [
+          "url",
+          "url"
+        ]
+      ],
+      "label": "对象存储"
+    },
+    "analytics.stats": {
+      "in": [
+        [
+          "event",
+          "event"
+        ]
+      ],
+      "out": [
+        [
+          "rows",
+          "rows"
+        ]
+      ],
+      "label": "访问统计"
+    },
+    "auth.vault": {
+      "in": [
+        [
+          "text",
+          "text"
+        ]
+      ],
+      "out": [
+        [
+          "json",
+          "json"
+        ]
+      ],
+      "label": "密码库"
+    },
+    "news.fetch": {
+      "in": [
+        [
+          "url",
+          "url"
+        ]
+      ],
+      "out": [
+        [
+          "text",
+          "text"
+        ],
+        [
+          "items",
+          "items"
+        ]
+      ],
+      "label": "信息抓取"
+    },
+    "ai.usage": {
+      "in": [
+        [
+          "event",
+          "event"
+        ]
+      ],
+      "out": [
+        [
+          "rows",
+          "rows"
+        ]
+      ],
+      "label": "用量记账"
+    },
+    "dev.runtime": {
+      "in": [],
+      "out": [
+        [
+          "event",
+          "event"
+        ]
+      ],
+      "label": "桌面运行时"
+    },
+    "dev.build": {
+      "in": [
+        [
+          "files",
+          "files"
+        ]
+      ],
+      "out": [
+        [
+          "files",
+          "files"
+        ]
+      ],
+      "label": "语言与构建"
+    },
+    "ai.protocol": {
+      "in": [
+        [
+          "json",
+          "json"
+        ]
+      ],
+      "out": [
+        [
+          "json",
+          "json"
+        ]
+      ],
+      "label": "Agent 互联协议"
+    },
+    "dev.vcs": {
+      "in": [
+        [
+          "files",
+          "files"
+        ]
+      ],
+      "out": [
+        [
+          "event",
+          "event"
+        ]
+      ],
+      "label": "版本控制"
+    },
+    "sys.diagnose": {
+      "in": [],
+      "out": [
+        [
+          "json",
+          "json"
+        ]
+      ],
+      "label": "硬件诊断"
+    },
+    "remote.desktop": {
+      "in": [
+        [
+          "url",
+          "url"
+        ]
+      ],
+      "out": [
+        [
+          "event",
+          "event"
+        ]
+      ],
+      "label": "远程桌面"
+    },
+    "net.overlay": {
+      "in": [
+        [
+          "url",
+          "url"
+        ]
+      ],
+      "out": [
+        [
+          "url",
+          "url"
+        ]
+      ],
+      "label": "虚拟组网"
+    },
+    "ui.overlay": {
+      "in": [
+        [
+          "items",
+          "items"
+        ]
+      ],
+      "out": [
+        [
+          "event",
+          "event"
+        ]
+      ],
+      "label": "桌面浮层"
+    },
+    "os.distro": {
+      "in": [],
+      "out": [
+        [
+          "event",
+          "event"
+        ]
+      ],
+      "label": "操作系统"
+    },
+    "doc.office": {
+      "in": [
+        [
+          "text",
+          "text"
+        ]
+      ],
+      "out": [
+        [
+          "files",
+          "files"
+        ]
+      ],
+      "label": "办公文档"
+    },
+    "sys.mount": {
+      "in": [],
+      "out": [
+        [
+          "files",
+          "files"
+        ]
+      ],
+      "label": "磁盘挂载"
+    },
+    "ai.agent": {
+      "in": [
+        [
+          "text",
+          "text"
+        ]
+      ],
+      "out": [
+        [
+          "text",
+          "text"
+        ]
+      ],
+      "label": "Agent 运行时"
+    },
+    "ai.skill": {
+      "in": [
+        [
+          "text",
+          "text"
+        ]
+      ],
+      "out": [
+        [
+          "text",
+          "text"
+        ]
+      ],
+      "label": "技能包"
+    },
+    "net.transfer": {
+      "in": [
+        [
+          "files",
+          "files"
+        ]
+      ],
+      "out": [
+        [
+          "url",
+          "url"
+        ]
+      ],
+      "label": "局域网传输"
+    },
+    "file.shelf": {
+      "in": [
+        [
+          "files",
+          "files"
+        ]
+      ],
+      "out": [
+        [
+          "files",
+          "files"
+        ]
+      ],
+      "label": "拖放暂存"
+    },
+    "ops.monitor": {
+      "in": [],
+      "out": [
+        [
+          "rows",
+          "rows"
+        ]
+      ],
+      "label": "状态监控"
+    },
+    "ai.client": {
+      "in": [
+        [
+          "text",
+          "text"
+        ]
+      ],
+      "out": [
+        [
+          "text",
+          "text"
+        ]
+      ],
+      "label": "模型客户端"
+    },
+    "kb.rag": {
+      "in": [
+        [
+          "text",
+          "text"
+        ]
+      ],
+      "out": [
+        [
+          "items",
+          "items"
+        ]
+      ],
+      "label": "向量 RAG"
+    },
+    "ai.local": {
+      "in": [
+        [
+          "text",
+          "text"
+        ]
+      ],
+      "out": [
+        [
+          "text",
+          "text"
+        ]
+      ],
+      "label": "本地推理"
+    },
+    "geo.map": {
+      "in": [
+        [
+          "json",
+          "json"
+        ]
+      ],
+      "out": [
+        [
+          "items",
+          "items"
+        ]
+      ],
+      "label": "离线地图"
+    },
+    "ai.model": {
+      "in": [],
+      "out": [
+        [
+          "event",
+          "event"
+        ]
+      ],
+      "label": "模型权重"
+    },
+    "ai.inference": {
+      "in": [
+        [
+          "text",
+          "text"
+        ]
+      ],
+      "out": [
+        [
+          "text",
+          "text"
+        ]
+      ],
+      "label": "托管推理"
+    },
+    "kb.ingest": {
+      "in": [
+        [
+          "files",
+          "files"
+        ]
+      ],
+      "out": [
+        [
+          "items",
+          "items"
+        ]
+      ],
+      "label": "解析入库"
+    },
+    "kb.chunk": {
+      "in": [
+        [
+          "items",
+          "items"
+        ]
+      ],
+      "out": [
+        [
+          "items",
+          "items"
+        ]
+      ],
+      "label": "切块"
+    },
+    "kb.fulltext": {
+      "in": [
+        [
+          "text",
+          "text"
+        ]
+      ],
+      "out": [
+        [
+          "items",
+          "items"
+        ]
+      ],
+      "label": "关键词检索"
+    },
+    "kb.graph": {
+      "in": [
+        [
+          "text",
+          "text"
+        ]
+      ],
+      "out": [
+        [
+          "items",
+          "items"
+        ]
+      ],
+      "label": "图谱检索"
+    },
+    "kb.file": {
+      "in": [
+        [
+          "files",
+          "files"
+        ]
+      ],
+      "out": [
+        [
+          "text",
+          "text"
+        ]
+      ],
+      "label": "直读文件"
+    },
+    "kb.agentic": {
+      "in": [
+        [
+          "text",
+          "text"
+        ]
+      ],
+      "out": [
+        [
+          "text",
+          "text"
+        ]
+      ],
+      "label": "检索代理"
+    },
+    "kb.inject": {
+      "in": [
+        [
+          "items",
+          "items"
+        ]
+      ],
+      "out": [
+        [
+          "text",
+          "text"
+        ]
+      ],
+      "label": "重排注入"
+    },
+    "kb.manage": {
+      "in": [],
+      "out": [
+        [
+          "json",
+          "json"
+        ]
+      ],
+      "label": "多库管理"
+    },
+    "hw.display": {
+      "in": [
+        [
+          "text",
+          "text"
+        ]
+      ],
+      "out": [
+        [
+          "event",
+          "event"
+        ]
+      ],
+      "label": "桌面显示"
+    },
+    "hw.eink": {
+      "in": [
+        [
+          "text",
+          "text"
+        ]
+      ],
+      "out": [
+        [
+          "event",
+          "event"
+        ]
+      ],
+      "label": "常显画面"
+    },
+    "hw.node": {
+      "in": [],
+      "out": [
+        [
+          "json",
+          "json"
+        ]
+      ],
+      "label": "常驻节点"
+    },
+    "hw.npu": {
+      "in": [
+        [
+          "text",
+          "text"
+        ]
+      ],
+      "out": [
+        [
+          "text",
+          "text"
+        ]
+      ],
+      "label": "本地推理"
+    },
+    "hw.switch": {
+      "in": [],
+      "out": [
+        [
+          "event",
+          "event"
+        ]
+      ],
+      "label": "多机切换"
+    },
+    "hw.storage": {
+      "in": [
+        [
+          "files",
+          "files"
+        ]
+      ],
+      "out": [
+        [
+          "files",
+          "files"
+        ]
+      ],
+      "label": "本地大盘"
+    }
+  }
+}

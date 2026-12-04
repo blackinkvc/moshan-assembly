@@ -591,6 +591,108 @@ fn plugin_new_impl(id: String, name: String, category: String) -> Result<serde_j
 /// ssh 一律非交互、8 秒连不上就算了：宁可报错，也别让按钮转两分钟。
 const SSH_CMD: &str = "ssh -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=accept-new";
 
+/* ══ 工作室：工程落盘 ════════════════════════════════════════
+
+   为什么要落盘，而不是只放 localStorage：AI 改工程是走命令行的，改的是磁盘上的
+   project.json。只存浏览器本地的话，界面和命令行会各说各话 —— 人改完 AI 看不到，
+   AI 改完人看不到，这套「同一份文件两种读法」的前提就没了。
+
+   路径固定 `~/Documents/Moshan/_工作台/studio/<id>/project.json`，
+   与 04-存图 / 08-阅读 那些数据目录平级，用户找得到、能备份、能进 git。 */
+
+fn studio_root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    let docs = app.path().document_dir().map_err(|e| e.to_string())?;
+    Ok(docs.join("Moshan").join("_工作台").join("studio"))
+}
+
+/// 工程 id 会变成目录名，只留 [a-z0-9-_]：挡住 `../../` 这类路径
+fn studio_safe_id(id: &str) -> String {
+    id.chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect::<String>()
+        .trim_matches('-')
+        .to_string()
+}
+
+#[tauri::command]
+async fn studio_save_project(
+    app: tauri::AppHandle,
+    project: serde_json::Value,
+) -> Result<String, String> {
+    bg(move || studio_save_project_impl(&app, project)).await
+}
+
+fn studio_save_project_impl(
+    app: &tauri::AppHandle,
+    project: serde_json::Value,
+) -> Result<String, String> {
+    let raw = project.get("id").and_then(|v| v.as_str()).unwrap_or("app");
+    let id = studio_safe_id(raw);
+    if id.is_empty() {
+        return Err("工程 id 是空的".into());
+    }
+    let dir = studio_root(app)?.join(&id);
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let path = dir.join("project.json");
+    let text = serde_json::to_string_pretty(&project).map_err(|e| e.to_string())?;
+    // 先写临时文件再 rename：命令行那边可能正在读，不能让它读到写了一半的 JSON
+    let tmp = dir.join("project.json.tmp");
+    fs::write(&tmp, text.as_bytes()).map_err(|e| e.to_string())?;
+    fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
+    Ok(path.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+async fn studio_load_project(
+    app: tauri::AppHandle,
+    id: String,
+) -> Result<serde_json::Value, String> {
+    bg(move || {
+        let dir = studio_root(&app)?.join(studio_safe_id(&id));
+        let text = fs::read_to_string(dir.join("project.json")).map_err(|e| e.to_string())?;
+        serde_json::from_str(&text).map_err(|e| format!("project.json 不是合法 JSON：{e}"))
+    })
+    .await
+}
+
+/// 列出磁盘上的工程。只读摘要字段，不把整张图搬过来。
+#[tauri::command]
+async fn studio_list_projects(app: tauri::AppHandle) -> Result<Vec<serde_json::Value>, String> {
+    bg(move || {
+        let root = studio_root(&app)?;
+        let mut out = Vec::new();
+        let rd = match fs::read_dir(&root) {
+            Ok(v) => v,
+            Err(_) => return Ok(out), // 还没有这个目录：不是错误，是「一份都没有」
+        };
+        for e in rd.flatten() {
+            let p = e.path().join("project.json");
+            let text = match fs::read_to_string(&p) {
+                Ok(t) => t,
+                Err(_) => continue,
+            };
+            let v: serde_json::Value = match serde_json::from_str(&text) {
+                Ok(v) => v,
+                Err(_) => continue, // 坏文件跳过，不要因此整个列表打不开
+            };
+            out.push(json!({
+                "id": v.get("id").and_then(|x| x.as_str()).unwrap_or(""),
+                "name": v.get("name").and_then(|x| x.as_str()).unwrap_or(""),
+                "updated": v.get("updated").and_then(|x| x.as_str()).unwrap_or(""),
+                "path": p.to_string_lossy(),
+            }));
+        }
+        Ok(out)
+    })
+    .await
+}
+
 fn repo_root() -> PathBuf {
     if let Ok(v) = std::env::var("MOSHAN_REPO") {
         return PathBuf::from(v);
@@ -945,7 +1047,10 @@ pub fn run() {
             plugin_index,
             plugin_new,
             repo_state,
-            repo_sync
+            repo_sync,
+            studio_save_project,
+            studio_load_project,
+            studio_list_projects
         ])
         .run(tauri::generate_context!())
         .expect("墨山装配台启动失败");

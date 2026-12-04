@@ -63,3 +63,33 @@ python3 -m py_compile tools/*.py           # 改过脚本
 # 改了 HTML：浏览器打开一次，看控制台有没有报错
 git status                                 # 确认没把别人的东西加进来
 ```
+
+## 六、工作室（studio）：同一份 project.json，两种读法
+
+`app/ui/js/views/studio.js` 是节点图编辑器（人在浏览器/桌面壳里拖）；
+`tools/studio.mjs` 是同一张图的命令行（AI 走这条）。两边**共用**
+`app/ui/js/lib/studio-model.js`（校验、拓扑、构建）与 `studio-run.js`（执行），
+所以「人看画布、AI 看子树」不会各说各话。
+
+```
+~/Documents/Moshan/_工作台/studio/<id>/project.json     ← 真身（桌面壳落盘）
+   ├── app/ui/js/views/studio.js     画布
+   ├── tools/studio.mjs              CLI：list/get/add/connect/patch/validate/build/run/modules
+   └── tools/studio-mcp.mjs          MCP：studio_get / studio_patch / studio_build …
+```
+
+几条不能破的约定：
+
+- **模块库不要手写**。具体模块由 `tools/gen-ports.mjs` 从 `catalog/` 生成到
+  `app/ui/data/modules.gen.js`；改能力口径改生成器里的 `PORTS` 表，改完重跑。
+  提交前 `node tools/gen-ports.mjs --check` 必须过（产物过期会报错）。
+- **抽象节点手写在 `modules.core.js`**：不绑定任何软件的动作（抓正文、分类、写文件）。
+  它和具体模块用同一套类型词表，所以能直接接上。
+- **端口类型是硬约束**：`tryConnect` 当场拒绝，别为了「先连上再说」放宽。
+- 工程 id 会变成目录名，只允许 `[a-z0-9-_]`（`studio_safe_id` 兜底）。
+
+```bash
+node tools/gen-ports.mjs --check      # 模块库产物是否最新
+node tools/studio.mjs validate        # 当前目录的 project.json
+node tools/studio.mjs run --out ./out # 无头跑一遍，产物落盘
+```
