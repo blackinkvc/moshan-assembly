@@ -7,6 +7,7 @@
 // 边只有两种：data（传值）、event（上游做完触发下游，不传数据）。
 
 import { libOf, typeHint, isConcrete } from "../../data/modules.js";
+import { glueOf } from "./glue/all.js";
 
 export const SPEC = "studio/2.0";
 export const NODE_W = 170;
@@ -412,7 +413,9 @@ export function buildPackage(proj, opts = {}) {
     goal: proj.goal || "",
     entry: entry ? entry.id : null,
     order,
-    nodes: proj.nodes.map((n) => ({ ...n })),
+    // wired = 这个节点在工作室里能真跑（有胶水）。构建出的服务端还不执行图，
+    // 但至少要让人一眼看出「哪些是真的接了接口」。
+    nodes: proj.nodes.map((n) => ({ ...n, wired: !!glueOf(n.ty) })),
     edges: proj.edges.map((e) => ({ ...e })),
     issues,
   };
@@ -590,6 +593,10 @@ function esc(s){ return String(s).replace(/[&<>"]/g, m => ({'&':'&amp;','<':'&lt
 
 function readme(proj, graph, issues) {
   const errs = errorsOf(issues);
+  const wiredList = (graph.nodes || [])
+    .filter((n) => n.wired)
+    .map((n) => n.t)
+    .join("、");
   return `# ${proj.name}
 
 由墨山工作室（moshan-studio）从一张节点图生成。
@@ -619,8 +626,11 @@ function readme(proj, graph, issues) {
 
 ## 还没生成的
 
-节点目前是**声明式**的（「抓正文」「AI 分类」），服务端还没有真正执行它们 ——
-每个模块要接真实接口才能跑。改节点不用重新生成服务端：改 \`graph.json\` 即可。
+这张图在**工作室里能真跑**：${wiredList || "（没有接胶水的节点）"}。
+但生成出来的 \`run.py\` 还不执行图 —— 它只托管界面和把 graph.json 给出去。
+要让装好的插件自己也按图干活，得把执行器搬进服务端（同一套胶水，换语言实现）。
+
+\`graph.json\` 里每个节点带 \`wired\` 字段，标着它有没有接真实接口。
 `;
 }
 

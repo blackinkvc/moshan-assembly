@@ -148,6 +148,11 @@
 }
 .st-item-nm { font-size: 12px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-item-ty { font: 500 9.5px/1 var(--font-mono); color: var(--ink-4); }
+/* 接了胶水的模块：一个小绿点。不要用图标，列表很长，多一个字形就吵 */
+.st-item-glue {
+  width: 5px; height: 5px; border-radius: 50%; flex: none;
+  background: var(--moss, #2f6f4e); box-shadow: 0 0 0 2px var(--moss-soft, #e7f0ea);
+}
 .st-tip {
   margin: 4px 10px 10px; padding: 9px 10px; border-radius: 7px;
   background: var(--brass-soft); border: 1px solid var(--brass-line);

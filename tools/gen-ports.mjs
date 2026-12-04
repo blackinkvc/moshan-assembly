@@ -25,7 +25,7 @@ const OUT_JSON = path.join(ROOT, "catalog", "ports.json");
    宁可放过，也不要把还没想清楚的能力钉死成错的类型。
    类型词表与画布一致：url / text / json / items / files / rows / event / scene / any */
 const PORTS = {
-  "media.download":    { in: [["url", "url"]],                out: [["files", "files"]] },
+  "media.download":    { in: [["url", "url"]],                out: [["files", "files"], ["items", "items"]] },
   "media.library":     { in: [["files", "files"]],            out: [["items", "items"]] },
   "media.stream":      { in: [["items", "items"]],            out: [["event", "event"]] },
   "media.transcode":   { in: [["files", "files"]],            out: [["files", "files"]] },
@@ -134,6 +134,18 @@ function groupOf(cap) {
 
 const ORDER = ["数据源", "采集", "处理", "AI", "知识库", "界面", "网络与系统"];
 
+/* 模块专属参数：通用的（端口、数据目录）在 moduleNode 里生成，
+   某个模块要额外几个键的写这里。键名要和胶水读的一致 —— 胶水读不到就退回默认。 */
+const EXTRA = {
+  "qbittorrent/torrent": [
+    { k: "host", l: "地址", t: "text", v: "" },
+    { k: "user", l: "账号", t: "text", v: "admin" },
+    { k: "pass", l: "密码", t: "text", v: "" },
+    { k: "waitSec", l: "等下载(s)", t: "num", v: 0 },
+    { k: "hostDir", l: "本机目录", t: "text", v: "" },
+  ],
+};
+
 /* 模块 → 节点。参数只取两样最常用的：端口、数据目录。
    其余配置项留着（`cfg`），等节点真跑起来再由构建器展开，不在画布上堆表单。 */
 function moduleNode(entry, mod, caps) {
@@ -146,6 +158,7 @@ function moduleNode(entry, mod, caps) {
   if (mod.shared && mod.shared.container) {
     params.push({ k: "dir", l: "数据目录", t: "text", v: mod.shared.container });
   }
+  for (const e of EXTRA[entry.id + "/" + mod.id] || []) params.push({ ...e });
   return {
     t: mod.label || entry.name,
     ty: "moshan." + entry.id + "." + mod.id,

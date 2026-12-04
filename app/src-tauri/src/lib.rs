@@ -109,6 +109,147 @@ fn open_url(url: String) -> Result<(), String> {
     cmd.arg(url).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
+/// 由壳发一次 HTTP（curl 子进程）。
+///
+/// 为什么不让 WebView 自己 fetch：自建服务的 WebUI（qBittorrent、Jellyfin、Alist…）
+/// 不会发 `Access-Control-Allow-Origin`，跨域请求在 WKWebView 里被直接拦掉，
+/// 界面上看到的是「网络错误」，其实服务好好的。走壳就没有同源策略这回事。
+///
+/// 用 curl 而不是引 reqwest：这台机器本来就有 curl，加一整套 HTTP 栈要多几 MB
+/// 二进制和一轮编译；这里要的只是「发出去、拿回来」。
+#[derive(Serialize)]
+struct HttpResp {
+    status: u16,
+    headers: std::collections::BTreeMap<String, String>,
+    body: String,
+    ms: u64,
+}
+
+#[tauri::command]
+async fn http_fetch(
+    method: String,
+    url: String,
+    headers: Option<Vec<(String, String)>>,
+    body: Option<String>,
+    timeout: Option<u64>,
+) -> Result<HttpResp, String> {
+    bg(move || http_fetch_impl(method, url, headers, body, timeout)).await
+}
+
+fn http_fetch_impl(
+    method: String,
+    url: String,
+    headers: Option<Vec<(String, String)>>,
+    body: Option<String>,
+    timeout: Option<u64>,
+) -> Result<HttpResp, String> {
+    if !(url.starts_with("http://") || url.starts_with("https://")) {
+        return Err("只允许 http/https 地址".into());
+    }
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let dir = std::env::temp_dir().join(format!("moshan-http-{}-{}", std::process::id(), stamp));
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let hdr_path = dir.join("h");
+    let out_path = dir.join("b");
+    let req_path = dir.join("q");
+
+    let secs = timeout.unwrap_or(20).clamp(1, 300);
+    let mut args: Vec<String> = vec![
+        "-s".into(),
+        "-S".into(),
+        "-X".into(),
+        method.clone(),
+        "-D".into(),
+        hdr_path.to_string_lossy().to_string(),
+        "-o".into(),
+        out_path.to_string_lossy().to_string(),
+        "-m".into(),
+        secs.to_string(),
+        "--noproxy".into(),
+        "*".into(),
+        "-w".into(),
+        "%{http_code}".into(),
+    ];
+    for (k, v) in headers.unwrap_or_default() {
+        if k.is_empty() || k.contains('\r') || k.contains('\n') || v.contains('\r') || v.contains('\n') {
+            return Err("请求头里有非法字符".into());
+        }
+        args.push("-H".into());
+        args.push(format!("{k}: {v}"));
+    }
+    if let Some(b) = &body {
+        // 走文件而不是命令行参数：JSON 里有引号、换行，交给 shell 转义迟早出事
+        fs::write(&req_path, b.as_bytes()).map_err(|e| e.to_string())?;
+        args.push("--data-binary".into());
+        args.push(format!("@{}", req_path.to_string_lossy()));
+    }
+    args.push(url.clone());
+
+    let t0 = std::time::Instant::now();
+    let out = Command::new("/usr/bin/curl")
+        .args(&args)
+        .output()
+        .map_err(|e| format!("起不了 curl：{e}"))?;
+    let ms = t0.elapsed().as_millis() as u64;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        let _ = fs::remove_dir_all(&dir);
+        return Err(if err.is_empty() {
+            format!("请求失败（curl 退出码 {:?}）", out.status.code())
+        } else {
+            err
+        });
+    }
+    let status: u16 = String::from_utf8_lossy(&out.stdout).trim().parse().unwrap_or(0);
+
+    let mut map: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
+    if let Ok(raw) = fs::read_to_string(&hdr_path) {
+        // 重定向会有好几段响应头，只认最后一段
+        let last = raw
+            .split("\r\n\r\n")
+            .filter(|s| !s.trim().is_empty())
+            .last()
+            .unwrap_or("");
+        for line in last.lines() {
+            if line.is_empty() || line.starts_with("HTTP/") {
+                continue;
+            }
+            if let Some((k, v)) = line.split_once(':') {
+                let key = k.trim().to_ascii_lowercase();
+                let val = v.trim().to_string();
+                // 同名多值（set-cookie）用换行拼起来，前端再拆
+                map.entry(key)
+                    .and_modify(|e| {
+                        e.push('\n');
+                        e.push_str(&val);
+                    })
+                    .or_insert(val);
+            }
+        }
+    }
+
+    let bytes = fs::read(&out_path).unwrap_or_default();
+    if bytes.len() > 8 * 1024 * 1024 {
+        let _ = fs::remove_dir_all(&dir);
+        return Err(format!(
+            "返回 {} MB，超过 8 MB 上限（这条通道只走 JSON/文本，不搬文件）",
+            bytes.len() / 1048576
+        ));
+    }
+    let body_txt = String::from_utf8_lossy(&bytes).to_string();
+    let _ = fs::remove_dir_all(&dir);
+
+    Ok(HttpResp {
+        status,
+        headers: map,
+        body: body_txt,
+        ms,
+    })
+}
+
 /// 存文件（打包下载走这里）。
 /// WebView 里 `<a download>` 不可靠——Tauri 的 WebView 拦 blob 下载时是静默的，
 /// 用户点了没反应也看不到错误。所以字节从 Rust 侧落盘，并且把路径回给前端显示。
@@ -1034,6 +1175,7 @@ pub fn run() {
             app_info,
             reveal_data_dir,
             open_url,
+            http_fetch,
             save_file,
             maker_html,
             maker_push,
@@ -1061,6 +1203,48 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 用真 TCP 起一个只回一次的最小服务，验 http_fetch 的「状态码 / 头 / 正文」三件套。
+    /// 不引测试框架：这里要拦的是「curl 参数拼错」「头解析少一段」这类低级错。
+    #[test]
+    fn http_fetch_reads_status_headers_body() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let l = TcpListener::bind("127.0.0.1:0").expect("起不了监听");
+        let port = l.local_addr().unwrap().port();
+        let h = std::thread::spawn(move || {
+            if let Ok((mut s, _)) = l.accept() {
+                let mut buf = [0u8; 2048];
+                let _ = s.read(&mut buf);
+                let body = "{\"ok\":true}";
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\nset-cookie: SID=abc; path=/\r\ncontent-length: {}\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = s.write_all(resp.as_bytes());
+            }
+        });
+
+        let r = http_fetch_impl(
+            "GET".into(),
+            format!("http://127.0.0.1:{port}/api/v2/auth/login"),
+            None,
+            None,
+            Some(5),
+        )
+        .expect("请求失败");
+        h.join().ok();
+
+        assert_eq!(r.status, 200);
+        assert_eq!(r.body, "{\"ok\":true}");
+        assert!(
+            r.headers.get("set-cookie").map(|v| v.contains("SID=abc")).unwrap_or(false),
+            "set-cookie 没解析出来：{:?}",
+            r.headers
+        );
+    }
 
     #[test]
     fn maker_page_is_readable() {

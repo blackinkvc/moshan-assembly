@@ -29,6 +29,7 @@ import {
   buildPackage,
 } from "../lib/studio-model.js";
 import { libOf, searchLib, typeColor, typeHint, MODULE_COUNT, META } from "../../data/modules.js";
+import { glueOf, glueStats } from "../lib/glue/all.js";
 import { runProject } from "../lib/studio-run.js";
 import {
   loadAll,
@@ -326,7 +327,16 @@ function buildStatus() {
     it("port", "端口"),
     h("span.st-sp"),
     (statusEls.run = h("span.st-it", null, "未运行")),
-    h("span.st-it", { title: `模块库 ${META.modules} 个具体模块 + 抽象节点` }, `库 ${MODULE_COUNT}`)
+    h(
+      "span.st-it",
+      {
+        title:
+          `模块库 ${META.modules} 个具体模块 + 抽象节点；` +
+          `其中 ${glueStats().wired} 个接了胶水，运行时真调它的接口`,
+      },
+      `库 ${MODULE_COUNT}`,
+      h("b", null, ` · 能跑 ${glueStats().wired}`)
+    )
   );
 }
 
@@ -364,12 +374,17 @@ function mountLib() {
 
     const items = h("div.st-items");
     for (const it of g.items) {
+      // 接了胶水的模块打个点：拖进来跑起来是真调接口，不是占位
+      const wired = !!glueOf(it.ty);
       const el = h(
         "div.st-item",
         {
           draggable: "true",
           "data-ty": it.ty,
-          title: it.ty + (it.cap ? `\n能力：${it.capLabel || it.cap}` : ""),
+          title:
+            it.ty +
+            (it.cap ? `\n能力：${it.capLabel || it.cap}` : "") +
+            (wired ? "\n已接胶水：运行时会真调它的接口" : "\n胶水未接：能连、能校验，跑起来会跳过"),
           ondragstart: (e) => {
             e.dataTransfer.setData("text/plain", it.ty);
             e.dataTransfer.effectAllowed = "copy";
@@ -378,6 +393,7 @@ function mountLib() {
         },
         h("span.st-ico", { style: { background: typeColor(it.outs[0] ? it.outs[0][1] : "any") } }, it.t.slice(0, 1)),
         h("span.st-item-nm", null, it.t),
+        wired ? h("span.st-item-glue", { title: "能真跑" }) : null,
         h("span.st-item-ty", null, `${it.ins.length}→${it.outs.length}`)
       );
       items.append(el);

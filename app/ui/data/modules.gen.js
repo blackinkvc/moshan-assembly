@@ -14,7 +14,7 @@ export const GEN_GROUPS = [
     {"t":"NTFS 读写挂载","ty":"moshan.ezntfs.mount","ins":[],"outs":[["files","files"]],"params":[],"cap":"sys.mount","src":"ezntfs/mount"},
   ]},
   { g: "采集", items: [
-    {"t":"BT/磁力下载","ty":"moshan.qbittorrent.torrent","ins":[["url","url"]],"outs":[["files","files"]],"params":[{"k":"port","l":"端口","t":"num","v":8080},{"k":"dir","l":"数据目录","t":"text","v":"/downloads"}],"cap":"media.download","src":"qbittorrent/torrent"},
+    {"t":"BT/磁力下载","ty":"moshan.qbittorrent.torrent","ins":[["url","url"]],"outs":[["files","files"],["items","items"]],"params":[{"k":"port","l":"端口","t":"num","v":8080},{"k":"dir","l":"数据目录","t":"text","v":"/downloads"},{"k":"host","l":"地址","t":"text","v":""},{"k":"user","l":"账号","t":"text","v":"admin"},{"k":"pass","l":"密码","t":"text","v":""},{"k":"waitSec","l":"等下载(s)","t":"num","v":0},{"k":"hostDir","l":"本机目录","t":"text","v":""}],"cap":"media.download","src":"qbittorrent/torrent"},
     {"t":"局域网直传","ty":"moshan.localsend.transfer","ins":[["files","files"]],"outs":[["url","url"]],"params":[],"cap":"net.transfer","src":"localsend/transfer"},
   ]},
   { g: "处理", items: [

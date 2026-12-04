@@ -88,6 +88,28 @@ git status                                 # 确认没把别人的东西加进�
 - **端口类型是硬约束**：`tryConnect` 当场拒绝，别为了「先连上再说」放宽。
 - 工程 id 会变成目录名，只允许 `[a-z0-9-_]`（`studio_safe_id` 兜底）。
 
+### 胶水：具体模块怎么真跑
+
+抽象节点（抓正文、分类、写文件）写在 `studio-run.js` 的 switch 里，它们不依赖外部软件。
+具体模块（catalog 那 99 个）各说各的接口，写在 `app/ui/js/lib/glue/<模块>.js`：
+
+```js
+registerGlue("moshan.qbittorrent.torrent", async (n, api) => ({ status: "ok", msg: "…" }));
+```
+
+加完在 `glue/all.js` 里补一行 import —— **不许**回 `studio-run.js` 加 if。
+
+- 只能通过 `api.http` 发请求（`lib/http.js` 里把 node / 桌面壳 / 浏览器三条路都适配了），
+  **不许直接 `fetch`**：桌面壳是 WKWebView，跨域会被拦掉，得走壳的 `http_fetch`（curl）。
+- 没有胶水的模块跑起来是 `skip`，日志要如实说缺什么；不许假装成功。
+- 模块专属参数写进 `tools/gen-ports.mjs` 的 `EXTRA` 表，键名要和胶水读的一致。
+- 改胶水后用它验，不要连真机：
+
+```bash
+node tools/test/qbit-mock.mjs --port 18080   # qBittorrent 替身（--noauth 模拟关了认证）
+node tools/studio.mjs run                    # 另开一个终端
+```
+
 ```bash
 node tools/gen-ports.mjs --check      # 模块库产物是否最新
 node tools/studio.mjs validate        # 当前目录的 project.json

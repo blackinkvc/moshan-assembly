@@ -328,3 +328,13 @@ export async function openUrl(url) {
   window.open(url, "_blank", "noopener");
   return true;
 }
+
+/** 由壳去发 HTTP（curl 子进程）。
+    为什么不让 WebView 自己 fetch：qBittorrent / Jellyfin 这些自建服务的 WebUI
+    不会发 Access-Control-Allow-Origin，跨域请求在 WKWebView 里会被直接拦掉，
+    人看到的是「网络错误」，其实服务好好的。走壳就绕开了同源策略。 */
+export async function httpFetch({ method = "GET", url, headers = {}, body, timeout = 20000 }) {
+  if (!isTauri) throw new Error("not in tauri");
+  const list = Object.entries(headers || {}).map(([k, v]) => [k, String(v)]);
+  return invoke("http_fetch", { method, url, headers: list, body: body ?? null, timeout });
+}

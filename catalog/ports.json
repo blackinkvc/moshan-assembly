@@ -11,6 +11,10 @@
         [
           "files",
           "files"
+        ],
+        [
+          "items",
+          "items"
         ]
       ],
       "label": "下载"

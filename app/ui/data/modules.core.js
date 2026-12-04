@@ -46,6 +46,7 @@ export const CORE_GROUPS = [
         outs: [["url", "url"]],
         params: [
           { k: "dir", l: "监听目录", t: "text", v: "07-收件箱" },
+          { k: "list", l: "直接给链接", t: "text", v: "" },
           { k: "watch", l: "持续监听", t: "bool", v: true },
         ],
       },

@@ -10,6 +10,9 @@
 //
 // 工作区在内存里：ctx.files 是「这次跑出来的文件」，可以在产物面板看、导出。
 
+import { glueOf } from "./glue/all.js";
+import { httpText } from "./http.js";
+
 const SAMPLE_LINKS = [
   "https://example.local/posts/local-first-software",
   "https://example.local/posts/why-graph-editors-work",
@@ -161,7 +164,7 @@ export async function runProject(proj, hooks = {}) {
     const t0 = nowMs();
     let res;
     try {
-      res = await execNode(n, { inputOf, put, get, ctx, emit, titleFor });
+      res = await execNode(n, { inputOf, put, get, ctx, emit, titleFor, http: httpText });
     } catch (e) {
       res = { status: "err", msg: String((e && e.message) || e) };
     }
@@ -220,9 +223,17 @@ async function execNode(n, api) {
   switch (ty) {
     /* 数据源 */
     case "moshan.url.inbox": {
-      const links = SAMPLE_LINKS;
+      // 粘进来的链接优先；没粘才用示例语料。空行、注释都放过。
+      const custom = String(p.list || "")
+        .split(/\s+/)
+        .map((s) => s.trim())
+        .filter((s) => /^(https?:\/\/|magnet:)/.test(s));
+      const links = custom.length ? custom : SAMPLE_LINKS;
       api.put(n.id, "url", links[0]);
-      return { status: "ok", msg: `扫到 ${links.length} 个链接（${p.dir || "收件箱"}）· 先送第一个` };
+      return {
+        status: "ok",
+        msg: `扫到 ${links.length} 个链接（${p.dir || "收件箱"}）· 先送第一个`,
+      };
     }
 
     case "moshan.file.watch": {
@@ -239,13 +250,9 @@ async function execNode(n, api) {
       const url = api.inputOf(n.id, "url");
       if (!url) return { status: "err", msg: "上游没给地址" };
       try {
-        const ctl = new AbortController();
-        const timer = setTimeout(() => ctl.abort(), Math.min(15000, (p.timeout || 20) * 1000));
-        const r = await fetch(url, { signal: ctl.signal });
-        clearTimeout(timer);
-        const text = await r.text();
-        api.put(n.id, "json", { status: r.status, url, bytes: text.length });
-        return { status: "ok", msg: `GET ${r.status} · ${(text.length / 1024).toFixed(1)} KB` };
+        const r = await api.http(url, { timeout: Math.min(15000, (p.timeout || 20) * 1000) });
+        api.put(n.id, "json", { status: r.status, url, bytes: r.text.length });
+        return { status: "ok", msg: `GET ${r.status} · ${(r.text.length / 1024).toFixed(1)} KB` };
       } catch (e) {
         return { status: "err", msg: `抓不到 ${url}：${e.name === "AbortError" ? "超时" : e.message}` };
       }
@@ -255,6 +262,11 @@ async function execNode(n, api) {
     case "moshan.article.fetch": {
       const url = api.inputOf(n.id, "url");
       if (!url) return { status: "err", msg: "上游没给地址" };
+      // magnet / ed2k 不是网页，fetch 会报「scheme not supported」——
+      // 那种地址该接到下载节点上，这里说清楚，别让人对着一句英文报错猜
+      if (!/^https?:\/\//i.test(String(url))) {
+        return { status: "err", msg: `这是「${String(url).split(":")[0]}」地址，不是网页 —— 接到「BT/磁力下载」这类节点上` };
+      }
       let text = "";
       let title = "";
       const known = CORPUS[url];
@@ -416,12 +428,18 @@ async function execNode(n, api) {
     case "moshan.http.call": {
       const body = api.inputOf(n.id, "json");
       try {
-        const r = await fetch(p.url, {
+        const r = await api.http(p.url, {
           method: p.method || "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify(body ?? {}),
         });
-        api.put(n.id, "json", await r.json().catch(() => ({})));
+        let data = {};
+        try {
+          data = r.text ? JSON.parse(r.text) : {};
+        } catch {
+          data = { raw: r.text.slice(0, 200) };
+        }
+        api.put(n.id, "json", data);
         return { status: "ok", msg: `${p.method || "POST"} ${r.status}` };
       } catch (e) {
         return { status: "err", msg: `调不通 ${p.url}：${e.message}` };
@@ -433,9 +451,15 @@ async function execNode(n, api) {
     }
   }
 
-  // 具体模块（catalog 里的软件）：端口接得上，但胶水还没生成
+  // 具体模块（catalog 里的软件）：先看有没有胶水。
+  // 有就真跑 —— 它自己去调那台软件的接口；没有才跳过，并说清楚缺什么。
+  const glue = glueOf(ty);
+  if (glue) {
+    const r = await glue(n, { ...api, http: api.http || httpText });
+    return { status: r.status || "ok", msg: r.msg || "" };
+  }
+
   if (/^moshan\.[a-z0-9-]+\.[a-z0-9-]+$/.test(ty)) {
-    const ins = api.ctx ? "" : "";
     const got = ["url", "text", "json", "items", "files", "any"]
       .map((k) => api.inputOf(n.id, k))
       .filter((v) => v !== undefined);
