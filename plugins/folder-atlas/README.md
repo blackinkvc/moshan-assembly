@@ -1,5 +1,9 @@
 # 卷宗 · Folder Atlas 2.0
 
+> **已迁出（2026-12-04）**：本目录只作存档，独立应用仓库在
+> `/Volumes/AI仓库/Apps/FolderAtlas`（开发 worktree：`/Volumes/AI仓库/worktrees/folder-atlas-dev`）。
+> 后续改代码、构建、发版都去那边，这里的文件不再维护。
+
 把一个文件夹变成**可查询的结构图谱**。不是文件管理器，是「先看结构，再决定进哪个文件」的那一层。
 
 **2.0 已整体用 Swift 原生重写**：纯 AppKit + Combine，零第三方依赖，不需要 Xcode（Command Line Tools 即可构建），产物是一个 **1.0 MB** 的 `.app`。没有 Rust、没有 Electron、没有 WebView、没有任何 CDN。
