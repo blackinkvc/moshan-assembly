@@ -1242,7 +1242,9 @@ function openAI(id) {
           "div",
           null,
           h("div.st-k", { style: { marginBottom: "8px" } }, "它看到的东西（只有这一块）"),
-          h("pre.st-code", null, colorJSON(txt))
+          // 这里必须走 innerHTML：colorJSON 返回的是带 <span> 的标记，
+          // 当成文本节点塞进去就会把标签原样显示出来（已踩过一次）
+          h("pre.st-code", { html: colorJSON(txt) })
         ),
         h(
           "div",
