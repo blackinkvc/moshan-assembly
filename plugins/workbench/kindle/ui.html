@@ -76,6 +76,8 @@
   .pvwrap{width:100%;height:398px;overflow:hidden;border:1px solid var(--line);border-radius:8px;background:#fff;position:relative}
   .pvwrap iframe{width:620px;height:826px;border:0;background:#fff;transform-origin:0 0;position:absolute;left:0;top:0}
   .note{font-size:11px;color:var(--dim);margin-top:8px;line-height:1.6}
+  .addr{margin-top:10px;display:flex;flex-direction:column;gap:5px;align-items:center;font-size:12px}
+  .addr code{font-size:12px;background:#f4f5f7;border:1px solid var(--line);border-radius:5px;padding:2px 7px;cursor:pointer;user-select:all}
   .note code{background:#f0f1f3;padding:1px 4px;border-radius:4px}
 </style>
 </head>
@@ -106,8 +108,12 @@
       <div class="ph">Kindle 竖屏 · 620 宽</div>
       <div id="drop"></div>
     </div>
+    <div class="addr">
+      <div><span class="tag">Kindle 打开 · 局域网</span> <code id="addrLan">—</code></div>
+      <div><span class="tag">Kindle 打开 · 外网 HTTPS</span> <code id="addrCf">建立中…</code></div>
+    </div>
     <div class="note" style="text-align:center">
-      Kindle 打开 <code>/k</code> 即可；有多个模板时按上面填的分钟数自动轮换。
+      有多个模板时按上面填的分钟数自动轮换；点地址右侧可复制。
     </div>
   </section>
 
@@ -130,6 +136,22 @@ async function boot(){
   if (!S.templates.length) S.templates = [{ id: uid(), name: '模板 1', cards: [] }];
   CI = 0;
   renderLib(); renderAll(); refreshPreview();
+  fillAddr(); setInterval(fillAddr, 8000);
+}
+
+// 地址栏：Kindle 上要输的东西，别让人自己拼
+async function fillAddr(){
+  try {
+    const d = await fetch('api/ping').then(x => x.json());
+    const setA = (id, txt) => {
+      const el = $(id); if (!el) return;
+      el.textContent = txt || '—';
+      el.title = '点击复制';
+      el.onclick = () => { try { navigator.clipboard.writeText(txt); el.title = '已复制'; } catch (e) {} };
+    };
+    setA('addrLan', d.lanUrl);
+    setA('addrCf', d.tunnel);
+  } catch (e) {}
 }
 
 function renderLib(){
@@ -290,7 +312,7 @@ function refreshPreview(){
   const sc = w / 620;
   ifr.style.transform = 'scale(' + sc + ')';
   ifr.parentElement.style.height = Math.round(826 * sc) + 'px';
-  $('pvNote').textContent = 'Kindle 实际打开：http://<本机IP>:8786/k' +
+  $('pvNote').textContent = '这一屏就是 Kindle 上看到的样子' +
     (S.templates.length > 1 ? '（' + S.rotate_minutes + ' 分钟自动轮换 ' + S.templates.length + ' 屏）' : '');
 }
 

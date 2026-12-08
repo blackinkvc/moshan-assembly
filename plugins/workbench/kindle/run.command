@@ -18,4 +18,14 @@ for N in "$(command -v node 2>/dev/null)" \
 done
 [ -n "$NODE" ] || { echo "没找到能跑的 node（装了 Homebrew 的 node 可能在 /opt/homebrew/bin）"; exit 1; }
 
+# 云端入口用的 cloudflared：只有第一次启动要下（19MB），之后直接用。
+# 没有它也能跑，只是 Kindle 只能走局域网 http（新固件会拒内网 IP，那时就没路了）。
+if [ ! -x bin/cloudflared ]; then
+  mkdir -p bin
+  ( cd bin && curl -fsSL --max-time 120 -o cf.tgz \
+      "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-darwin-arm64.tgz" \
+    && tar xzf cf.tgz && rm -f cf.tgz && chmod +x cloudflared \
+    && xattr -dr com.apple.quarantine cloudflared 2>/dev/null ) || echo "cloudflared 没下下来，跳过云端入口"
+fi
+
 exec "$NODE" server.js
