@@ -526,8 +526,21 @@ const server = http.createServer(async (req, res) => {
       '</body></html>');
   }
 
-  if (p === '/api/ping') {
-    return send(res, 200, JSON.stringify({ ok: true, service: 'kindle', port: PORT, data: DATA_DIR }), 'application/json; charset=utf-8');
+  if (p === '/api/ping' || p === '/api/tunnel') {
+    let lan = '';
+    try {
+      for (const [name, list] of Object.entries(require('os').networkInterfaces())) {
+        for (const a of list || []) {
+          if (a.family === 'IPv4' && !a.internal) { lan = a.address; break; }
+        }
+        if (lan) break;
+      }
+    } catch (e) {}
+    return send(res, 200, JSON.stringify({
+      ok: true, service: 'kindle', port: PORT, data: DATA_DIR,
+      lan: lan, lanUrl: lan ? 'http://' + lan + ':' + PORT : '',
+      tunnel: TUNNEL_URL,
+    }), 'application/json; charset=utf-8');
   }
 
   if (p === '/api/state') {
@@ -586,14 +599,90 @@ const server = http.createServer(async (req, res) => {
   send(res, 404, JSON.stringify({ ok: false, err: '没有这个路径：' + p }), 'application/json; charset=utf-8');
 });
 
+// 只要外部设备连上来就先记一条，哪怕它发的根本不是 HTTP。
+// Kindle 打不开时这两种情况差别很大：
+//   有 TCP 没有 HTTP  → 它发的东西被丢弃了（典型是走了 TLS/HTTPS）
+//   连 TCP 都没有     → 包没到这台机器（网络隔离、或者根本没连对 WiFi）
+const LOCAL_IPS = new Set(['127.0.0.1', '::1', '192.168.0.100', '100.117.132.25']);
+server.on('connection', (sock) => {
+  const ip = String(sock.remoteAddress || '').replace(/^::ffff:/, '');
+  if (LOCAL_IPS.has(ip)) return; // 本机和编辑器自己的连接不刷屏
+  alog('TCP from ' + ip + ':' + sock.remotePort);
+});
+
+server.on('clientError', (err, sock) => {
+  const ip = String(sock && sock.remoteAddress || '').replace(/^::ffff:/, '');
+  const head = sock && sock._kindleHead ? sock._kindleHead : '';
+  alog('报到但无法解析 from ' + ip + ' code=' + (err && err.code) + ' first=' + head);
+  try {
+    sock.end('HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n');
+  } catch (e) {}
+});
+
+// ---- 云端入口：自带 cloudflared 起一条临时隧道 ----
+// 为什么需要它：Kindle 5.16.4 之后的浏览器拒绝「直接访问内网 IP」
+// （连 192.168.0.1 这种路由器页都打不开，且不会发出任何请求），
+// 但「普通域名 + HTTPS」是放行的。所以给 Kindle 一个域名，而不是一个 IP。
+// 隧道地址每次重启都会变，写进 tunnel.txt，编辑器里直接显示，不用记。
+let TUNNEL_URL = '';
+let cfProc = null, cfRetry = 0;
+const CF_BIN = path.join(__dirname, 'bin', 'cloudflared');
+
+function tunnelFile() { return path.join(DATA_DIR, 'tunnel.txt'); }
+
+function startTunnel() {
+  if (process.env.MOSHAN_KINDLE_NO_TUNNEL === '1') return;
+  if (cfProc) return;
+  if (!fs.existsSync(CF_BIN)) return;
+  const { spawn } = require('child_process');
+  cfProc = spawn(CF_BIN, ['tunnel', '--url', 'http://127.0.0.1:' + PORT, '--no-autoupdate'],
+    { cwd: path.dirname(CF_BIN), stdio: ['ignore', 'pipe', 'pipe'] });
+  const scan = (buf) => {
+    const m = buf.toString().match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/);
+    if (m && m[0] !== TUNNEL_URL) {
+      TUNNEL_URL = m[0];
+      try { fs.writeFileSync(tunnelFile(), TUNNEL_URL + '\n'); } catch (e) {}
+      console.log('云端入口（Kindle 用这个）: ' + TUNNEL_URL);
+    }
+  };
+  cfProc.stdout.on('data', scan);
+  cfProc.stderr.on('data', scan);
+  cfProc.on('error', (e) => { alog('tunnel 起不来 ' + e.message); cfProc = null; });
+  cfProc.on('exit', (code) => {
+    cfProc = null;
+    const wait = Math.min(60, 4 * Math.pow(2, Math.min(cfRetry++, 4)));
+    alog('tunnel 退出 code=' + code + '，' + wait + 's 后重开');
+    setTimeout(startTunnel, wait * 1000);
+  });
+}
+
 const BIND = process.env.MOSHAN_KINDLE_BIND || '0.0.0.0';
 server.listen(PORT, BIND, () => {
-  console.log('kindle 看板插件：http://127.0.0.1:' + PORT + '/  （Kindle 用 http://<本机IP>:' + PORT + '/k）');
+  console.log('kindle 看板插件：http://127.0.0.1:' + PORT + '/  （Kindle 用 http://<本机IP>:' + PORT + '）');
   console.log('数据：' + STATE_FILE);
+  // 隧道地址先读上次的，立刻有值；进程起来后再刷新
+  try { TUNNEL_URL = fs.readFileSync(tunnelFile(), 'utf8').trim(); } catch (e) {}
+  startTunnel();
   const st = loadState();
   if (!fs.existsSync(STATE_FILE)) {
     try { saveState(st); } catch (e) {}
   }
   // 预热：overview 冷起来要 6 秒，先把它拉进缓存，Kindle 第一次打开才不会一片「—」
   ovData().catch(() => {});
+});
+
+// 记下每个新连接开头 24 字节，判断是不是 TLS 握手（16 03 01 …）
+// 只是旁听：额外挂一个 data 监听器不会消费数据，HTTP 解析器照常收得到。
+server.prependListener('connection', (sock) => {
+  sock.once('data', (buf) => {
+    try {
+      const ip = String(sock.remoteAddress || '').replace(/^::ffff:/, '');
+      if (LOCAL_IPS.has(ip)) return;
+      sock._kindleHead = buf.slice(0, 24).toString('hex');
+      const isTls = buf[0] === 0x16 && buf[1] === 0x03;
+      alog('首包 ' + ip + ' ' + (isTls
+        ? 'TLS 握手（它在试 HTTPS）'
+        : JSON.stringify(buf.slice(0, 40).toString('utf8').replace(/[^\x20-\x7e]/g, '.'))));
+    } catch (e) {}
+  });
 });
