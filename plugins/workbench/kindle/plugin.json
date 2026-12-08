@@ -1,0 +1,44 @@
+{
+ "schema": "moshan.plugin/1",
+ "id": "kindle",
+ "name": "Kindle 看板",
+ "version": "0.1.0",
+ "summary": "把中台卡片拖成模板，Kindle 当副屏轮换显示",
+ "note": "不依赖 Python：Node 单文件服务，Kindle 端收服务端渲染的纯 HTML",
+ "category": "workbench",
+ "glyph": "ext",
+ "group": "plugin",
+ "kind": "service",
+ "entry": "run.command",
+ "port": 8786,
+ "dev": {},
+ "url": "http://127.0.0.1:8786/",
+ "ping": "/api/ping",
+ "data_env": "MOSHAN_KINDLE_DIR",
+ "data_default": "~/Documents/Moshan/09-个人工作台/Kindle看板",
+ "open": "embed",
+ "nav": {
+  "show": true,
+  "group": "plugin",
+  "order": 40
+ },
+ "requires": {
+  "python": "",
+  "third_party": []
+ },
+ "store": {
+  "tags": [
+   "Kindle",
+   "副屏",
+   "看板",
+   "墨水屏"
+  ]
+ },
+ "args": [],
+ "repo": "",
+ "platforms": [],
+ "icon": "",
+ "update": {},
+ "installed_at": "2026-12-08T21:30:00+08:00",
+ "source": "path"
+}

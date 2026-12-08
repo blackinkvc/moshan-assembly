@@ -3,7 +3,7 @@ window.MOSHAN_STORE = {
  "schema": "moshan.store/1",
  "name": "墨山插件仓库",
  "note": "由 tools/pluginctl.py index 生成，别手改",
- "updated_at": "2026-11-30T16:28:31+08:00",
+ "updated_at": "2026-12-08T21:28:42+08:00",
  "repo": "/Users/pamphile/WorkBuddy/spaces/2026_11_24_16-30-17",
  "repo_url": "https://github.com/blackinkvc/moshan-assembly",
  "categories": [
@@ -46,6 +46,32 @@ window.MOSHAN_STORE = {
  ],
  "plugins": [
   {
+   "id": "kindle",
+   "name": "Kindle 看板",
+   "version": "0.1.0",
+   "summary": "把中台卡片拖成模板，Kindle 当副屏轮换显示",
+   "category": "workbench",
+   "category_name": "工作台",
+   "kind": "service",
+   "port": 8786,
+   "dev_port": null,
+   "installed": true,
+   "data_default": "~/Documents/Moshan/09-个人工作台/Kindle看板",
+   "tags": [
+    "Kindle",
+    "副屏",
+    "看板",
+    "墨水屏"
+   ],
+   "shots": [],
+   "pack": "plugins/_packs/kindle-0.1.0.moshanplug",
+   "path": "plugins/workbench/kindle",
+   "sha256": "fe82b4654fa50802f7a672d30fa0507380dfd01679f73ef12a1845b62aed8f85",
+   "size": 429448,
+   "source": "https://github.com/blackinkvc/moshan-assembly/tree/main/plugins/workbench/kindle",
+   "updated_at": "2026-12-08T21:28:42+08:00"
+  },
+  {
    "id": "llmcost",
    "name": "Token 价格追踪",
    "version": "2.0.0",
@@ -69,7 +95,7 @@ window.MOSHAN_STORE = {
    "sha256": "62c318146bedf3dcdf91b86c5b4a1c11871ff9ea520ee2fdb56a57e0dfc34124",
    "size": 151249,
    "source": "https://github.com/blackinkvc/moshan-assembly/tree/main/plugins/workbench/llmcost",
-   "updated_at": "2026-11-30T16:28:31+08:00"
+   "updated_at": "2026-12-08T21:28:42+08:00"
   },
   {
    "id": "equity",
@@ -96,7 +122,7 @@ window.MOSHAN_STORE = {
    "sha256": "cf72de82e4de7358a579114e24c2d982586a268e06a7b4d0cbde141313108314",
    "size": 60341,
    "source": "https://github.com/blackinkvc/moshan-assembly/tree/main/plugins/workbench/equity",
-   "updated_at": "2026-11-30T16:28:31+08:00"
+   "updated_at": "2026-12-08T21:28:42+08:00"
   },
   {
    "id": "refine",
@@ -121,7 +147,7 @@ window.MOSHAN_STORE = {
    "sha256": "91476322b8aa158f00703b7b18b2acf48469bec27cba23dc1a1d5c4f4ef8c7f4",
    "size": 5595,
    "source": "https://github.com/blackinkvc/moshan-assembly/tree/main/plugins/workbench/refine",
-   "updated_at": "2026-11-30T16:28:31+08:00"
+   "updated_at": "2026-12-08T21:28:42+08:00"
   },
   {
    "id": "reader",
@@ -142,7 +168,7 @@ window.MOSHAN_STORE = {
    "sha256": "1e27bbcca33a7bad154fddd9acc35e61a28a8b2082c2d8734a98cc05347c66d3",
    "size": 120816,
    "source": "https://github.com/blackinkvc/moshan-assembly/tree/main/plugins/read/reader",
-   "updated_at": "2026-11-30T16:28:31+08:00"
+   "updated_at": "2026-12-08T21:28:42+08:00"
   }
  ]
 };
