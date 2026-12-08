@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Kindle 看板 · 模板</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  :root{
+    --bg:#f6f7f9; --panel:#fff; --line:#e3e5e9; --ink:#14161a;
+    --dim:#6b7280; --acc:#111827; --ok:#0e8a4f; --warn:#b4530a;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;background:var(--bg);color:var(--ink);
+    font:13px/1.5 -apple-system,"PingFang SC","Helvetica Neue",Arial,sans-serif;
+    display:flex;flex-direction:column;overflow:hidden;
+  }
+  header{
+    display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+    padding:9px 12px;background:var(--panel);border-bottom:1px solid var(--line);
+  }
+  select,input[type=number],input[type=text],button{font:inherit;color:inherit}
+  select,input[type=number]{
+    height:28px;padding:0 6px;border:1px solid var(--line);border-radius:7px;background:#fff;
+  }
+  input[type=number]{width:58px;text-align:center}
+  button{
+    height:28px;padding:0 10px;border:1px solid var(--line);border-radius:7px;
+    background:#fff;cursor:pointer;white-space:nowrap;
+  }
+  button:hover{background:#f2f3f5}
+  button.primary{background:var(--acc);color:#fff;border-color:var(--acc)}
+  button.primary:hover{background:#000}
+  button.ghost{border-color:transparent;background:transparent;color:var(--dim)}
+  button.ghost:hover{background:#eee;color:var(--ink)}
+  .sp{flex:1}
+  .tag{font-size:12px;color:var(--dim)}
+  .tag.ok{color:var(--ok)}
+  .tag.warn{color:var(--warn)}
+
+  main{flex:1;display:grid;grid-template-columns:196px 1fr 300px;min-height:0}
+  .col{overflow:auto;padding:10px}
+  .lib{border-right:1px solid var(--line);background:var(--panel)}
+  .pv{border-left:1px solid var(--line);background:var(--panel)}
+  .h{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin:2px 0 8px}
+
+  .item{
+    display:flex;align-items:center;gap:6px;padding:7px 8px;margin-bottom:6px;
+    border:1px solid var(--line);border-radius:8px;background:#fff;cursor:grab;
+  }
+  .item:hover{border-color:#c9ccd2}
+  .item b{font-weight:600}
+  .item span{color:var(--dim);font-size:11px;margin-left:auto}
+
+  .canvas{background:#eef0f3;border-right:1px solid var(--line)}
+  .paper{
+    width:310px;margin:0 auto;background:#fff;border:1px solid #d6d9de;border-radius:6px;
+    padding:10px 10px 14px;min-height:420px;box-shadow:0 2px 10px rgba(0,0,0,.06);
+  }
+  .paper .ph{font-size:11px;color:#9aa0a6;text-align:center;margin-bottom:8px}
+  .blk{
+    display:flex;align-items:center;gap:6px;padding:7px 8px;margin-bottom:6px;
+    border:1px solid #dfe2e7;border-radius:6px;background:#fafbfc;cursor:grab;
+  }
+  .blk.drag{opacity:.4}
+  .blk.over{border-top:3px solid var(--acc)}
+  .blk .nm{font-weight:600}
+  .blk .rw{display:flex;align-items:center;gap:3px;margin-left:auto;font-size:11px;color:var(--dim)}
+  .blk .rw button{height:20px;width:20px;padding:0;border-radius:5px;line-height:1}
+  .blk .x{border:0;background:transparent;color:#aab;cursor:pointer;font-size:15px;line-height:1}
+  .blk .x:hover{color:#b91c1c}
+  .empty{
+    border:2px dashed #cfd3d9;border-radius:8px;padding:26px 10px;text-align:center;color:#9aa0a6;font-size:12px;
+  }
+  .pvwrap{width:100%;height:398px;overflow:hidden;border:1px solid var(--line);border-radius:8px;background:#fff;position:relative}
+  .pvwrap iframe{width:620px;height:826px;border:0;background:#fff;transform-origin:0 0;position:absolute;left:0;top:0}
+  .note{font-size:11px;color:var(--dim);margin-top:8px;line-height:1.6}
+  .note code{background:#f0f1f3;padding:1px 4px;border-radius:4px}
+</style>
+</head>
+<body>
+<header>
+  <b style="font-weight:600">Kindle 看板</b>
+  <select id="tplSel" title="模板"></select>
+  <button id="addTpl" class="ghost">+ 新建</button>
+  <button id="renTpl" class="ghost">重命名</button>
+  <button id="delTpl" class="ghost">删除</button>
+  <div class="sp"></div>
+  <span class="tag">每</span><input id="rot" type="number" min="0" max="240" title="轮换间隔（分钟），0 = 不轮换">
+  <span class="tag">分钟换一屏</span>
+  <span class="tag" style="margin-left:8px">字号</span><input id="base" type="number" min="18" max="56">
+  <button id="save" class="primary">保存</button>
+  <span id="stat" class="tag">—</span>
+</header>
+
+<main>
+  <aside class="col lib">
+    <div class="h">卡片库 · 拖到中间</div>
+    <div id="lib"></div>
+  </aside>
+
+  <section class="col canvas">
+    <div class="h" style="text-align:center">模板：<span id="curName">—</span></div>
+    <div class="paper">
+      <div class="ph">Kindle 竖屏 · 620 宽</div>
+      <div id="drop"></div>
+    </div>
+    <div class="note" style="text-align:center">
+      Kindle 打开 <code>/k</code> 即可；有多个模板时按上面填的分钟数自动轮换。
+    </div>
+  </section>
+
+  <aside class="col pv">
+    <div class="h">预览（保存后刷新）</div>
+    <div class="pvwrap"><iframe id="pv" src="about:blank"></iframe></div>
+    <div class="note" id="pvNote"></div>
+  </aside>
+</main>
+
+<script>
+let S = null, CI = 0, cards = [], dirty = false, timer = null;
+const $ = (id) => document.getElementById(id);
+
+function uid(){ return 't' + Date.now().toString(36); }
+
+async function boot(){
+  const r = await fetch('api/state').then(x => x.json());
+  S = r.state; cards = r.cards;
+  if (!S.templates.length) S.templates = [{ id: uid(), name: '模板 1', cards: [] }];
+  CI = 0;
+  renderLib(); renderAll(); refreshPreview();
+}
+
+function renderLib(){
+  $('lib').innerHTML = cards.map(c =>
+    '<div class="item" draggable="true" data-kind="' + c.k + '">' +
+      '<b>' + c.name + '</b><span>' + (c.rows ? '最多 ' + c.rows : '') + '</span>' +
+    '</div>'
+  ).join('');
+  $('lib').querySelectorAll('.item').forEach(el => {
+    el.addEventListener('dragstart', e => {
+      drag = { from: 'lib', k: el.dataset.kind };
+      e.dataTransfer.effectAllowed = 'copy';
+      try { e.dataTransfer.setData('text/plain', el.dataset.kind); } catch (x) {}
+    });
+    el.addEventListener('dblclick', () => { addCard(el.dataset.kind); });
+  });
+}
+
+function renderAll(){
+  // 顶部
+  $('tplSel').innerHTML = S.templates.map((t, i) =>
+    '<option value="' + i + '"' + (i === CI ? ' selected' : '') + '>' + t.name + '（' + t.cards.length + '）</option>'
+  ).join('');
+  $('rot').value = S.rotate_minutes;
+  $('base').value = S.base;
+  $('curName').textContent = S.templates[CI] ? S.templates[CI].name : '—';
+  renderCanvas();
+}
+
+function renderCanvas(){
+  const t = S.templates[CI];
+  const box = $('drop');
+  if (!t || !t.cards.length){
+    box.innerHTML = '<div class="empty">空模板<br>把左边的卡片拖进来</div>';
+    bindDrop();
+    return;
+  }
+  box.innerHTML = t.cards.map((c, i) => {
+    const meta = cards.find(x => x.k === c.k) || { name: c.k, rows: 0 };
+    const rowCtl = meta.rows
+      ? '<span class="rw">行<input type="number" min="1" max="12" value="' + (c.rows || meta.rows) +
+        '" data-idx="' + i + '" class="rows"> </span>'
+      : '<span class="rw"></span>';
+    return '<div class="blk" draggable="true" data-idx="' + i + '">' +
+      '<span class="nm">' + meta.name + '</span>' + rowCtl +
+      '<button class="x" data-del="' + i + '" title="移出模板">×</button></div>';
+  }).join('');
+
+  box.querySelectorAll('.blk').forEach(el => {
+    el.addEventListener('dragstart', e => {
+      drag = { from: 'canvas', idx: Number(el.dataset.idx) };
+      el.classList.add('drag');
+      e.dataTransfer.effectAllowed = 'move';
+      try { e.dataTransfer.setData('text/plain', String(el.dataset.idx)); } catch (x) {}
+    });
+    el.addEventListener('dragend', () => el.classList.remove('drag'));
+  });
+  box.querySelectorAll('[data-del]').forEach(b => {
+    b.addEventListener('click', e => {
+      e.stopPropagation();
+      S.templates[CI].cards.splice(Number(b.dataset.del), 1);
+      touch(); renderCanvas();
+    });
+  });
+  box.querySelectorAll('.rows').forEach(inp => {
+    inp.addEventListener('change', () => {
+      const i = Number(inp.dataset.idx);
+      S.templates[CI].cards[i].rows = Math.max(1, Math.min(12, Number(inp.value) || 1));
+      touch();
+    });
+    inp.addEventListener('click', e => e.stopPropagation());
+  });
+  bindDrop();
+}
+
+let drag = null;
+
+function bindDrop(){
+  const box = $('drop');
+  box.ondragover = (e) => { e.preventDefault(); e.dataTransfer.dropEffect = drag && drag.from === 'lib' ? 'copy' : 'move'; };
+  box.ondrop = (e) => {
+    e.preventDefault();
+    if (!drag) return;
+    const t = S.templates[CI];
+    if (drag.from === 'lib'){ t.cards.push({ k: drag.k, rows: 0 }); }
+    else if (drag.from === 'canvas'){
+      const c = t.cards.splice(drag.idx, 1)[0];
+      t.cards.push(c);
+    }
+    drag = null;
+    touch(); renderCanvas();
+  };
+  // 拖到某个块上 = 插到它前面
+  box.querySelectorAll('.blk').forEach(el => {
+    el.addEventListener('dragover', (e) => { e.preventDefault(); e.stopPropagation(); el.classList.add('over'); });
+    el.addEventListener('dragleave', () => el.classList.remove('over'));
+    el.addEventListener('drop', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      el.classList.remove('over');
+      if (!drag) return;
+      const t = S.templates[CI];
+      const at = Number(el.dataset.idx);
+      if (drag.from === 'lib') t.cards.splice(at, 0, { k: drag.k, rows: 0 });
+      else {
+        const c = t.cards.splice(drag.idx, 1)[0];
+        t.cards.splice(drag.idx < at ? at - 1 : at, 0, c);
+      }
+      drag = null;
+      touch(); renderCanvas();
+    });
+  });
+}
+
+function addCard(k){
+  S.templates[CI].cards.push({ k, rows: 0 });
+  touch(); renderCanvas();
+}
+
+function touch(){
+  dirty = true;
+  $('stat').textContent = '未保存';
+  $('stat').className = 'tag warn';
+  clearTimeout(timer);
+  timer = setTimeout(save, 900);
+}
+
+async function save(){
+  const body = {
+    rotate_minutes: Number($('rot').value) || 0,
+    refresh: S.refresh, base: Number($('base').value) || 30, width: S.width,
+    templates: S.templates,
+  };
+  const r = await fetch('api/save', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  }).then(x => x.json()).catch(() => ({ ok: false, err: '网络错误' }));
+  if (!r.ok){
+    $('stat').textContent = r.err || '保存失败';
+    $('stat').className = 'tag warn';
+    return;
+  }
+  S = r.state; dirty = false;
+  const hh = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+  $('stat').textContent = '已保存 ' + hh;
+  $('stat').className = 'tag ok';
+  renderAll();
+  refreshPreview();
+}
+
+function refreshPreview(){
+  const t = S.templates[CI];
+  if (!t) return;
+  const ifr = $('pv');
+  ifr.src = 'api/preview?t=' + encodeURIComponent(t.id) + '&_=' + Date.now();
+  // 预览按 Kindle 的 620 宽排版，再整体缩到这一栏里 —— 直接塞 300 宽会把字挤成竖条
+  // 620 宽 × 826 高 = PW11 的 1236×1648 按比例缩下来的一屏
+  const w = $('pv').parentElement.clientWidth - 2;
+  const sc = w / 620;
+  ifr.style.transform = 'scale(' + sc + ')';
+  ifr.parentElement.style.height = Math.round(826 * sc) + 'px';
+  $('pvNote').textContent = 'Kindle 实际打开：http://<本机IP>:8786/k' +
+    (S.templates.length > 1 ? '（' + S.rotate_minutes + ' 分钟自动轮换 ' + S.templates.length + ' 屏）' : '');
+}
+
+$('tplSel').addEventListener('change', e => { CI = Number(e.target.value); renderAll(); refreshPreview(); });
+$('addTpl').addEventListener('click', () => {
+  const name = prompt('新模板名字', '模板 ' + (S.templates.length + 1));
+  if (!name) return;
+  S.templates.push({ id: uid(), name: name.trim(), cards: [] });
+  CI = S.templates.length - 1;
+  touch(); renderAll(); refreshPreview();
+});
+$('renTpl').addEventListener('click', () => {
+  const t = S.templates[CI]; if (!t) return;
+  const name = prompt('改名', t.name);
+  if (!name) return;
+  t.name = name.trim(); touch(); renderAll(); refreshPreview();
+});
+$('delTpl').addEventListener('click', () => {
+  if (S.templates.length <= 1) return alert('至少留一个模板');
+  if (!confirm('删掉模板「' + S.templates[CI].name + '」？')) return;
+  S.templates.splice(CI, 1); CI = 0;
+  touch(); renderAll(); refreshPreview();
+});
+$('rot').addEventListener('change', () => { S.rotate_minutes = Number($('rot').value) || 0; touch(); });
+$('base').addEventListener('change', () => { S.base = Number($('base').value) || 30; touch(); });
+$('save').addEventListener('click', () => { clearTimeout(timer); save(); });
+
+boot();
+</script>
+</body>
+</html>
