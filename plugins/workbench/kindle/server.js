@@ -472,12 +472,26 @@ async function loadAll() {
 
 // ------------------------------------------------------------------ HTTP
 
+// Kindle 的体验版浏览器是 2015 年的 WebKit：chunked 编码和长连接它都能吃，
+// 但显式给 Content-Length + Connection: close 最不容易白屏卡住。
 function send(res, code, body, type) {
+  const buf = Buffer.isBuffer(body) ? body : Buffer.from(String(body == null ? '' : body), 'utf8');
   res.writeHead(code, {
     'Content-Type': type || 'text/html; charset=utf-8',
+    'Content-Length': buf.length,
     'Cache-Control': 'no-store, max-age=0',
+    Connection: 'close',
   });
-  res.end(body);
+  res.end(buf);
+}
+
+// 访问日志：Kindle 打不开时，先看这里有没有它的请求进来。
+// 有请求 = 链路通、问题在页面；没请求 = 网络隔离/输错地址，跟插件无关。
+const LOG_FILE = path.join(process.env.HOME || '.', 'Library/Logs/cuntu-kindle.log');
+function alog(line) {
+  try {
+    fs.appendFileSync(LOG_FILE, new Date().toISOString().replace('T', ' ').slice(0, 19) + ' ' + line + '\n');
+  } catch (e) {}
 }
 
 function readBody(req) {
@@ -493,6 +507,24 @@ function readBody(req) {
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://127.0.0.1');
   const p = u.pathname.replace(/\/+$/, '') || '/';
+  const ip = String(req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+  const ua = String(req.headers['user-agent'] || '-');
+  const t0 = Date.now();
+  res.on('finish', () => {
+    // 编辑器自己会频繁拉 preview，那几条不刷屏
+    if (p === '/api/state' || p === '/api/ping') return;
+    alog(ip + ' ' + req.method + ' ' + req.url.slice(0, 60) + ' ' + res.statusCode +
+         ' ' + (Date.now() - t0) + 'ms ua=' + ua.slice(0, 70).replace(/\s+/g, ' '));
+  });
+
+  // 裸测试页：纯 ASCII、无中文、无刷新、无样式表，只验证「能不能连上」。
+  // Kindle 上打开 http://<IP>:8786/t 能出 OK，就说明网络通，问题在页面渲染。
+  if (p === '/t') {
+    return send(res, 200,
+      '<html><head><meta charset="utf-8"><title>ok</title></head><body>' +
+      '<div style="font-size:34px;font-family:sans-serif;padding:24px">OK<br>ip=' + ip + '<br>' + new Date().toISOString().slice(0, 19).replace('T', ' ') + '</div>' +
+      '</body></html>');
+  }
 
   if (p === '/api/ping') {
     return send(res, 200, JSON.stringify({ ok: true, service: 'kindle', port: PORT, data: DATA_DIR }), 'application/json; charset=utf-8');
@@ -532,7 +564,8 @@ const server = http.createServer(async (req, res) => {
     return send(res, 200, JSON.stringify({ ok: true, state: st }), 'application/json; charset=utf-8');
   }
 
-  if (p === '/' || p === '/ui' || p === '/index.html') {
+  // 编辑器：/edit（原来在 /，但 Kindle 上少输一个 /k 更重要，所以根路径让给看板）
+  if (p === '/edit' || p === '/ui' || p === '/index.html') {
     try {
       const html = fs.readFileSync(path.join(__dirname, 'ui.html'), 'utf8');
       return send(res, 200, html);
@@ -541,7 +574,8 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
-  if (p === '/k' || p === '/k.html' || p === '/api/preview') {
+  // 看板：Kindle 只要输 http://<IP>:8786 就到这（根路径 + /k 都是）
+  if (p === '/' || p === '/k' || p === '/k.html' || p === '/api/preview') {
     const st = loadState();
     const q = { t: u.searchParams.get('t') || '' };
     const tpl = pickTemplate(st, q);
