@@ -92,6 +92,9 @@
   <span class="tag">每</span><input id="rot" type="number" min="0" max="240" title="轮换间隔（分钟），0 = 不轮换">
   <span class="tag">分钟换一屏</span>
   <span class="tag" style="margin-left:8px">字号</span><input id="base" type="number" min="18" max="56">
+  <label class="tag" style="margin-left:10px;cursor:pointer" title="每次刷新先全屏黑→白各闪一下，把上一屏的灰影翻掉。关掉会更快，但残影会累积">
+    <input id="flash" type="checkbox" style="vertical-align:-1px"> 全屏刷新（清残影）
+  </label>
   <button id="save" class="primary">保存</button>
   <span id="stat" class="tag">—</span>
 </header>
@@ -177,6 +180,7 @@ function renderAll(){
   ).join('');
   $('rot').value = S.rotate_minutes;
   $('base').value = S.base;
+  $('flash').checked = S.flash !== 0;
   $('curName').textContent = S.templates[CI] ? S.templates[CI].name : '—';
   renderCanvas();
 }
@@ -282,6 +286,7 @@ async function save(){
   const body = {
     rotate_minutes: Number($('rot').value) || 0,
     refresh: S.refresh, base: Number($('base').value) || 30, width: S.width,
+    flash: $('flash').checked ? 1 : 0,
     templates: S.templates,
   };
   const r = await fetch('api/save', {
@@ -338,6 +343,7 @@ $('delTpl').addEventListener('click', () => {
 });
 $('rot').addEventListener('change', () => { S.rotate_minutes = Number($('rot').value) || 0; touch(); });
 $('base').addEventListener('change', () => { S.base = Number($('base').value) || 30; touch(); });
+$('flash').addEventListener('change', () => { S.flash = $('flash').checked ? 1 : 0; touch(); refreshPreview(); });
 $('save').addEventListener('click', () => { clearTimeout(timer); save(); });
 
 boot();
