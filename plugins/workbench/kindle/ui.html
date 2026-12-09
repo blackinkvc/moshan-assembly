@@ -112,11 +112,13 @@
       <div id="drop"></div>
     </div>
     <div class="addr">
-      <div><span class="tag">Kindle 打开 · 局域网</span> <code id="addrLan">—</code></div>
-      <div><span class="tag">Kindle 打开 · 外网 HTTPS</span> <code id="addrCf">建立中…</code></div>
+      <div><span class="tag">Kindle 打开</span> <code id="addrMdns">—</code></div>
+      <div><span class="tag">IP 直连（新固件会拒）</span> <code id="addrLan">—</code></div>
+      <div id="addrCfRow" style="display:none"><span class="tag">外网 HTTPS（已关闭）</span> <code id="addrCf">—</code></div>
     </div>
     <div class="note" style="text-align:center">
-      有多个模板时按上面填的分钟数自动轮换；点地址右侧可复制。
+      有多个模板时按上面填的分钟数自动轮换；点地址右侧可复制。<br>
+      地址里的主机名由 Bonjour 在局域网内解析，不经过公网 DNS。
     </div>
   </section>
 
@@ -152,8 +154,12 @@ async function fillAddr(){
       el.title = '点击复制';
       el.onclick = () => { try { navigator.clipboard.writeText(txt); el.title = '已复制'; } catch (e) {} };
     };
+    setA('addrMdns', d.mdnsUrl);
     setA('addrLan', d.lanUrl);
     setA('addrCf', d.tunnel);
+    // 隧道关着就不摆出来，免得有人照着输一个打不开的地址
+    const row = $('addrCfRow');
+    if (row) row.style.display = d.tunnel ? '' : 'none';
   } catch (e) {}
 }
 

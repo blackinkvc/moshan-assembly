@@ -3,7 +3,7 @@ export default {
  "schema": "moshan.store/1",
  "name": "墨山插件仓库",
  "note": "由 tools/pluginctl.py index 生成，别手改",
- "updated_at": "2026-12-09T13:10:33+08:00",
+ "updated_at": "2026-12-09T14:27:14+08:00",
  "repo": "/Users/pamphile/WorkBuddy/spaces/2026_11_24_16-30-17",
  "repo_url": "https://github.com/blackinkvc/moshan-assembly",
  "categories": [
@@ -66,10 +66,10 @@ export default {
    "shots": [],
    "pack": "plugins/_packs/kindle-0.1.0.moshanplug",
    "path": "plugins/workbench/kindle",
-   "sha256": "b160100928e80bacd58b2087c7ab82605dc5c458a774d240bd577d7e6c7e04d6",
-   "size": 435263,
+   "sha256": "178b6c5fd54808d592bd065f78444b0c2b59036d98a33087f124e43ea812eb1d",
+   "size": 436370,
    "source": "https://github.com/blackinkvc/moshan-assembly/tree/main/plugins/workbench/kindle",
-   "updated_at": "2026-12-09T13:10:33+08:00"
+   "updated_at": "2026-12-09T14:27:14+08:00"
   },
   {
    "id": "llmcost",
@@ -95,7 +95,7 @@ export default {
    "sha256": "62c318146bedf3dcdf91b86c5b4a1c11871ff9ea520ee2fdb56a57e0dfc34124",
    "size": 151249,
    "source": "https://github.com/blackinkvc/moshan-assembly/tree/main/plugins/workbench/llmcost",
-   "updated_at": "2026-12-09T13:10:33+08:00"
+   "updated_at": "2026-12-09T14:27:14+08:00"
   },
   {
    "id": "equity",
@@ -122,7 +122,7 @@ export default {
    "sha256": "cf72de82e4de7358a579114e24c2d982586a268e06a7b4d0cbde141313108314",
    "size": 60341,
    "source": "https://github.com/blackinkvc/moshan-assembly/tree/main/plugins/workbench/equity",
-   "updated_at": "2026-12-09T13:10:33+08:00"
+   "updated_at": "2026-12-09T14:27:14+08:00"
   },
   {
    "id": "refine",
@@ -147,7 +147,7 @@ export default {
    "sha256": "91476322b8aa158f00703b7b18b2acf48469bec27cba23dc1a1d5c4f4ef8c7f4",
    "size": 5595,
    "source": "https://github.com/blackinkvc/moshan-assembly/tree/main/plugins/workbench/refine",
-   "updated_at": "2026-12-09T13:10:33+08:00"
+   "updated_at": "2026-12-09T14:27:14+08:00"
   },
   {
    "id": "reader",
@@ -168,7 +168,7 @@ export default {
    "sha256": "1e27bbcca33a7bad154fddd9acc35e61a28a8b2082c2d8734a98cc05347c66d3",
    "size": 120816,
    "source": "https://github.com/blackinkvc/moshan-assembly/tree/main/plugins/read/reader",
-   "updated_at": "2026-12-09T13:10:33+08:00"
+   "updated_at": "2026-12-09T14:27:14+08:00"
   }
  ]
 };

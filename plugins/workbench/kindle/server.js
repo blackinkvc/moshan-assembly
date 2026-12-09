@@ -562,10 +562,15 @@ const server = http.createServer(async (req, res) => {
         if (lan) break;
       }
     } catch (e) {}
+    // Kindle 的浏览器拒内网 IP，但放行域名。macOS 的 Bonjour 名（xxx.local）
+    // 由 mDNS 在局域网内组播解析，不查公网 DNS —— 内容和域名都出不了家门。
+    let host = '';
+    try { host = String(require('os').hostname() || '').replace(/\.local$/i, '').toLowerCase(); } catch (e) {}
+    const mdnsUrl = host ? 'http://' + host + '.local:' + PORT : '';
     return send(res, 200, JSON.stringify({
       ok: true, service: 'kindle', port: PORT, data: DATA_DIR,
       lan: lan, lanUrl: lan ? 'http://' + lan + ':' + PORT : '',
-      tunnel: TUNNEL_URL,
+      mdnsUrl: mdnsUrl, tunnel: TUNNEL_URL,
     }), 'application/json; charset=utf-8');
   }
 
@@ -686,10 +691,13 @@ function startTunnel() {
 
 const BIND = process.env.MOSHAN_KINDLE_BIND || '0.0.0.0';
 server.listen(PORT, BIND, () => {
-  console.log('kindle 看板插件：http://127.0.0.1:' + PORT + '/  （Kindle 用 http://<本机IP>:' + PORT + '）');
+  console.log('kindle 看板插件：编辑器 http://127.0.0.1:' + PORT + '/edit');
+  console.log('Kindle 打开：http://' + String(require('os').hostname() || '').replace(/\.local$/i, '').toLowerCase() + '.local:' + PORT + '  （局域网 mDNS，不经过公网）');
   console.log('数据：' + STATE_FILE);
-  // 隧道地址先读上次的，立刻有值；进程起来后再刷新
-  try { TUNNEL_URL = fs.readFileSync(tunnelFile(), 'utf8').trim(); } catch (e) {}
+  // 隧道默认关闭（走公网 = 内容出境 + 无鉴权）。要临时开：MOSHAN_KINDLE_NO_TUNNEL=0
+  if (process.env.MOSHAN_KINDLE_NO_TUNNEL !== '1') {
+    try { TUNNEL_URL = fs.readFileSync(tunnelFile(), 'utf8').trim(); } catch (e) {}
+  }
   startTunnel();
   const st = loadState();
   if (!fs.existsSync(STATE_FILE)) {

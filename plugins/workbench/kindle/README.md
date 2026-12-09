@@ -26,26 +26,40 @@ Node 这边处理，Kindle 只收一段「大字号、黑白、无动画」的�
 
 | 地址 | 给谁看 |
 | --- | --- |
+| `http://<主机名>.local:8786` | **Kindle 打开这个**（如 `http://mac-mini.local:8786`）；多个模板按「每 N 分钟」自动轮换 |
+| `http://<主机名>.local:8786/?t=<模板id>` | 钉死某一个模板，不轮换 |
 | `http://127.0.0.1:8786/edit` | 模板编辑器（中台里点开就是这个） |
-| `http://<本机IP>:8786/` | Kindle 打开这个；多个模板按「每 N 分钟」自动轮换 |
-| `http://<本机IP>:8786/?t=<模板id>` | 钉死某一个模板，不轮换 |
-| `https://<随机名>.trycloudflare.com` | 同上，走公网 HTTPS（见下节，新固件必需） |
+| `http://<本机IP>:8786/` | 同一块看板，但**新固件会拒**（见下节），只当调试用 |
 
 中台反代路径 `http://<本机IP>:8322/px/kindle/` 同样可用（反代会往页面里注一段
 改路径的脚本，虽然语法是 ES5、老浏览器跑得动，但会把 `meta charset` 推到后面，
 中文有乱码风险 —— **Kindle 上优先直连 8786**）。
 
-## 为什么还要一条 HTTPS 隧道
+## Kindle 不认内网 IP，所以用 `.local`
 
 Kindle 固件 5.16.4 之后换了 Chromium 内核的浏览器。这个浏览器**拒绝直接访问内网 IP**：
 输 `http://192.168.x.x` 或 `http://192.168.0.1`（路由器）都会报
 `could not load the requested resource`，而且**不会发出任何请求**，服务端日志里一条都没有。
-MobileRead 上有人踩过同一个坑，最后的解法是给服务器加一个域名（hostname）而不是用 IP。
+MobileRead 上有人踩过同一个坑，最后的解法是给服务器一个**域名**而不是 IP。
 
-插件因此自带一份 `cloudflared`（首次启动自动下载到 `bin/`），起一条临时隧道，
-把看板挂到一个 `https://xxx.trycloudflare.com` 域名上。域名 + 受信证书，Kindle 就放行了。
-隧道地址每次重启会变，写在 `09-个人工作台/Kindle看板/tunnel.txt`，
-编辑器画布下方也会直接显示，点一下复制。
+macOS 自带 Bonjour：把「系统设置 → 通用 → 共享 → 本地主机名」开启后，这台机器就有
+`<名字>.local` 这个名字，由 mDNS 在局域网内组播解析 —— **不查公网 DNS，内容一步都不出内网**，
+也就没有"谁拿到地址就能看"的问题。插件在编辑器画布下方直接显示这个地址。
+
+> 换机器或改主机名后地址会变，以编辑器里显示的为准。
+
+### 隧道（默认关闭）
+
+插件里还留着 `cloudflared` 快速隧道的代码，用来应付「人在外面也要看」。它**默认不启动**：
+走公网意味着看板内容经过境外节点，而 quick tunnel 不做任何鉴权，拿到地址的人都能看。
+真要临时开：`MOSHAN_KINDLE_NO_TUNNEL=0`（首次会下 19MB 的 cloudflared 到 `bin/`），
+地址会写到 `09-个人工作台/Kindle看板/tunnel.txt`。
+
+**如果 `.local` 在你那台 Kindle 上也不行**（个别固件不带 mDNS 解析），按顺序试：
+1. 路由器里给这台 Mac 固定 IP，Kindle 的 Wi-Fi 设置里把 DNS 改成这台 Mac 的 IP，
+   插件侧再加一个极简 DNS 应答（MobileRead 那个人的做法）
+2. 越狱（SpiderCat 支持 5.16.3–5.19.5），装 KUAL 后本地起服务或直接用 `kindle-dash`
+
 
 不想用隧道就设 `MOSHAN_KINDLE_NO_TUNNEL=1`，或者删掉 `bin/cloudflared`。
 

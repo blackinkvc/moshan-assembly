@@ -18,9 +18,13 @@ for N in "$(command -v node 2>/dev/null)" \
 done
 [ -n "$NODE" ] || { echo "没找到能跑的 node（装了 Homebrew 的 node 可能在 /opt/homebrew/bin）"; exit 1; }
 
-# 云端入口用的 cloudflared：只有第一次启动要下（19MB），之后直接用。
-# 没有它也能跑，只是 Kindle 只能走局域网 http（新固件会拒内网 IP，那时就没路了）。
-if [ ! -x bin/cloudflared ]; then
+# 云端入口（cloudflared 隧道）默认关闭 —— 走公网意味着看板内容经过境外节点，
+# 而且 quick tunnel 不做任何鉴权，拿到地址的人都能看。
+# 只在家用：Kindle 输 http://<主机名>.local:<端口>，由 Bonjour/mDNS 在局域网内解析，
+# 内容一步都不出内网。确实需要外网访问时，把下面这行改成 0（会先下 19MB 的 cloudflared）。
+export MOSHAN_KINDLE_NO_TUNNEL="${MOSHAN_KINDLE_NO_TUNNEL:-1}"
+
+if [ "$MOSHAN_KINDLE_NO_TUNNEL" != "1" ] && [ ! -x bin/cloudflared ]; then
   mkdir -p bin
   ( cd bin && curl -fsSL --max-time 120 -o cf.tgz \
       "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-darwin-arm64.tgz" \
