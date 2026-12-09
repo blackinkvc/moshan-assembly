@@ -121,6 +121,7 @@ function defaultState() {
     refresh: 300,
     width: 620,
     base: 32,
+    flash: 1,
     templates: [
       {
         id: 'today',
@@ -157,6 +158,8 @@ function loadState() {
     d.refresh = Number(d.refresh) || 300;
     d.width = Number(d.width) || 620;
     d.base = Number(d.base) || 32;
+    // 0 是有效值（关闭），不能写 `|| 1`
+    d.flash = Number(d.flash) === 0 ? 0 : 1;
     d.templates = d.templates
       .filter((t) => t && Array.isArray(t.cards))
       .map((t, i) => ({
@@ -406,6 +409,28 @@ function pickTemplate(state, q) {
   return list[slot % list.length];
 }
 
+// 墨水屏全幅刷新（e-ink full refresh）
+// 思路借鉴：KindleNoodle / ZH-Labs 的 forceEinkRefresh —— 用铺满全屏的纯黑→纯白
+// 各闪一次，逼墨水屏控制器把每个像素都翻转一遍，从而清掉上一屏残留的灰影。
+// 该仓库未附任何 LICENSE（默认保留所有权利），因此这里不复制其代码，
+// 只按上述思路独立实现；如需引用请保留本段署名。
+// 注：本函数产出的是 ES5 内联脚本 —— Kindle 的 WebKit 不认识 const/let/箭头函数。
+function einkFlash(ms) {
+  const MS = Math.max(60, Math.min(400, Number(ms) || 150));
+  return '<script>(function(){try{' +
+    'var MS=' + MS + ',de=document.documentElement,bd=document.body;' +
+    'var h=Math.max(de.scrollHeight||0,bd.scrollHeight||0,de.clientHeight||0,800);' +
+    'var st="position:absolute;left:0;top:0;width:100%;z-index:2147483647;height:"+h+"px;";' +
+    'var k=document.createElement("div"),w=document.createElement("div");' +
+    'k.style.cssText=st+"background:#000;";' +
+    'w.style.cssText=st+"background:#fff;";' +
+    'var rm=function(e){if(e.parentNode){e.parentNode.removeChild(e);}};' +
+    'bd.appendChild(k);' +
+    'setTimeout(function(){rm(k);bd.appendChild(w);' +
+    'setTimeout(function(){rm(w);},MS);},MS);' +
+    '}catch(e){}})();</script>';
+}
+
 function renderKindle(state, tpl, S) {
   const base = Math.min(60, Math.max(16, Number(state.base) || 32));
   const small = Math.max(14, base - 6);
@@ -456,6 +481,7 @@ function renderKindle(state, tpl, S) {
     'td{vertical-align:top;}\n' +
     '</style>\n</head><body>\n' + body + '\n' +
     '<div class="foot" style="margin-top:' + base + 'px;font-size:' + Math.max(11, tiny - 4) + 'px;color:#888;">' + foot + '</div>\n' +
+    (Number(state.flash) === 0 ? '' : einkFlash(state.flash_ms)) +
     '</body></html>';
 }
 
@@ -590,6 +616,8 @@ const server = http.createServer(async (req, res) => {
   // 看板：Kindle 只要输 http://<IP>:8786 就到这（根路径 + /k 都是）
   if (p === '/' || p === '/k' || p === '/k.html' || p === '/api/preview') {
     const st = loadState();
+    // 编辑器里的小预览不需要闪，闪了反而影响看排版
+    if (p === '/api/preview') st.flash = 0;
     const q = { t: u.searchParams.get('t') || '' };
     const tpl = pickTemplate(st, q);
     const S = await loadAll();
